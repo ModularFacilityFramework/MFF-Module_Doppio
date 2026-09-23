@@ -1,0 +1,9 @@
+{
+  "id": "pandda2inspect",
+  "label": "PanDDA2 Inspect",
+  "version": "0.1.29",
+  "tablePrefix": "pandda2inspect_",
+  "mountPath": "/pandda2inspect",
+  "backendEntry": "backend/index.js",
+  "frontendEntry": "frontend/index.js"
+}
