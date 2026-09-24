@@ -6,8 +6,7 @@
 const express = require('express');
 
 const KNOWN_PAGES = [
-  { key: 'overview', label: 'Overview' },
-  { key: 'pandda-inspect', label: 'PanDDA2 Inspect' }
+  { key: 'doppio', label: 'Doppio' }
 ];
 
 module.exports = function buildRouter(coreApi) {
@@ -17,7 +16,7 @@ module.exports = function buildRouter(coreApi) {
     const conn = await coreApi.pool.getConnection();
     try {
       const roles = await coreApi.listRoles();
-      const rows = await conn.query('SELECT page_key, role FROM pandda2inspect_page_access');
+      const rows = await conn.query('SELECT page_key, role FROM doppio_page_access');
       const access = {};
       for (const page of KNOWN_PAGES) access[page.key] = [];
       for (const row of rows) {
@@ -40,12 +39,12 @@ module.exports = function buildRouter(coreApi) {
     try {
       const validRoles = await coreApi.listRoles();
       await conn.beginTransaction();
-      await conn.query('DELETE FROM pandda2inspect_page_access');
+      await conn.query('DELETE FROM doppio_page_access');
       for (const page of KNOWN_PAGES) {
         const requestedRoles = Array.isArray(access[page.key]) ? access[page.key] : [];
         for (const role of requestedRoles) {
           if (!validRoles.includes(role)) continue;
-          await conn.query('INSERT INTO pandda2inspect_page_access (page_key, role) VALUES (?, ?)', [page.key, role]);
+          await conn.query('INSERT INTO doppio_page_access (page_key, role) VALUES (?, ?)', [page.key, role]);
         }
       }
       await conn.commit();
