@@ -97,6 +97,17 @@ module.exports = function buildSessionRouter(coreApi) {
       appState = 'starting';
     }
 
+    // UI give-up point, not a scancel - if the job's still occupying a
+    // SLURM allocation but never produced a usable session within
+    // MODULE_DOPPIO_STATUS_POLL_TIMEOUT_MS, stop asking the user to wait.
+    if (!['running', 'failed', 'ended'].includes(appState)) {
+      const ageMs = Date.now() - new Date(session.created_at).getTime();
+      if (ageMs > cfg.statusPollTimeoutMs) {
+        appState = 'failed';
+        lastError = lastError || 'Timed out waiting for the session to become ready';
+      }
+    }
+
     const updated = { ...session, slurm_state: slurmState, slurm_reason: slurmReason, exit_code: exitCode, app_state: appState, last_error: lastError, host, port };
     await conn.query(
       `UPDATE doppio_sessions SET slurm_state=?, slurm_reason=?, exit_code=?, app_state=?, last_error=?, host=?, port=? WHERE id=?`,
