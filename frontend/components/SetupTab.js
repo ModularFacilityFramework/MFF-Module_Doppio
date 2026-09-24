@@ -1,8 +1,8 @@
 import React from 'react';
-import PanddaInspectAdminTab from './PanddaInspectAdminTab';
+import PageAccessTab from './PageAccessTab';
 
 function SetupTab({ coreApi }) {
-  return <PanddaInspectAdminTab coreApi={coreApi} />;
+  return <PageAccessTab coreApi={coreApi} />;
 }
 
 export default SetupTab;
