@@ -80,7 +80,13 @@ module.exports = function buildProxyRouter(coreApi) {
   // this via a plain <iframe src>, which can't send an Authorization
   // header. The proxy ticket (query param on first hit, cookie afterward)
   // is this route's own auth.
-  router.all('/sessions/:id/proxy/*splat', async (req, res) => {
+  //
+  // Registered on both /proxy and /proxy/*splat: Express 5's *splat
+  // wildcard requires at least one path segment after the trailing slash,
+  // so it never matches the bare /proxy or /proxy/ root - which is exactly
+  // doppio-web's own top-level page (DOPPIO_BASE_URL ends in /, and the
+  // iframe's initial src is exactly that root, with no path after it).
+  const proxyHandler = async (req, res) => {
     const presentedTicket = req.query.ticket || readCookie(req, COOKIE_NAME);
     if (!presentedTicket) return res.status(401).send('Missing ticket');
 
@@ -132,7 +138,10 @@ module.exports = function buildProxyRouter(coreApi) {
       if (!res.headersSent) res.status(502);
       res.end(`Proxy error: ${err.message}`);
     });
-  });
+  };
+
+  router.all('/sessions/:id/proxy', proxyHandler);
+  router.all('/sessions/:id/proxy/*splat', proxyHandler);
 
   return router;
 };
