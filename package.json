@@ -1,8 +1,8 @@
 {
-  "name": "mff-module-template",
+  "name": "mff-module-doppio",
   "version": "0.1.0",
   "private": true,
-  "description": "Reusable starting point for an MFF-core feature module - clone/copy this per new module, then rename.",
+  "description": "MFF-core feature module: runs CCP-EM's doppio-web as a SLURM job with a live reverse-proxied UI.",
   "engines": {
     "node": ">=20.0.0"
   },
@@ -17,7 +17,8 @@
   "dependencies": {
     "express": "^5.1.0",
     "mariadb": "^3.4.2",
-    "dotenv": "^16.5.0"
+    "dotenv": "^16.5.0",
+    "http-proxy": "^1.18.1"
   },
   "devDependencies": {
     "react-scripts": "5.0.1",
