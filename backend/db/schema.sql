@@ -1,39 +1,45 @@
 -- This module's own tables. No migrations, ever - this file is the single
 -- source of truth for this module's schema, edited directly (same rule as
 -- mff-core's own App_backend/install/schema.sql). Every table MUST be
--- prefixed with module.manifest.json's tablePrefix ("pandda2inspect_").
-
-CREATE TABLE IF NOT EXISTS pandda2inspect_things (
-  id BIGINT AUTO_INCREMENT PRIMARY KEY,
-  name VARCHAR(255) NOT NULL,
-  owner_id BIGINT NOT NULL,
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  KEY idx_owner_id (owner_id)
-  -- No FK to setup_users(id) here on purpose: this file also runs standalone
-  -- against dev/db/dev-setup.js's throwaway <id>_dev database, which has no
-  -- setup_users table at all. Add the FK back in when installing into a real
-  -- core database if you want it enforced there (core's own schema.sql
-  -- pattern shows the FK syntax to copy).
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+-- prefixed with module.manifest.json's tablePrefix ("doppio_").
 
 -- Backs PageAccessTab.js / pageAccessRoutes.js: which roles can see which of
 -- this module's own tabs. A row's presence means that role has access to
 -- that page_key - no row for a page means nobody but staff (who bypass this
 -- check entirely via checkRole in pageAccessRoutes.js) can see it.
-CREATE TABLE IF NOT EXISTS pandda2inspect_page_access (
+CREATE TABLE IF NOT EXISTS doppio_page_access (
   page_key VARCHAR(100) NOT NULL,
   role VARCHAR(50) NOT NULL,
   PRIMARY KEY (page_key, role)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- Audit trail for POST /deploy (backend/routes/deployRoutes.js) - every
--- git-pull-and-rebuild attempt against PANDDA2INSPECT_APP_DIR, success or
--- failure.
-CREATE TABLE IF NOT EXISTS pandda2inspect_deploy_log (
+-- One row per launched doppio-web session. SLURM's own GET /external/jobs/:jobId
+-- (coreApi.callModule) gives transient sacct-derived state on demand but has
+-- no persistent store queryable by owner - this table is that store, plus
+-- the host/port this module alone discovers via the status file
+-- doppioSlurm.js's submit.sh writes into work_dir once doppio-web is
+-- confirmed listening (SLURM itself never sees or touches that file).
+-- No FK to setup_users(id) here on purpose: this file also runs standalone
+-- against dev/db/dev-setup.js's throwaway <id>_dev database, which has no
+-- setup_users table at all.
+CREATE TABLE IF NOT EXISTS doppio_sessions (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
-  triggered_by BIGINT NOT NULL,
-  success TINYINT(1) NOT NULL,
-  output MEDIUMTEXT,
+  owner_id BIGINT NOT NULL,
+  job_name VARCHAR(255) NULL,
+  work_dir VARCHAR(1024) NOT NULL,
+  slurm_job_id BIGINT NULL,
+  app_state ENUM('submitting','queued','starting','running','failed','ended') NOT NULL DEFAULT 'submitting',
+  slurm_state VARCHAR(30) NULL,
+  slurm_reason VARCHAR(255) NULL,
+  exit_code INT NULL,
+  host VARCHAR(255) NULL,
+  port INT NULL,
+  token VARCHAR(255) NULL,
+  proxy_ticket VARCHAR(64) NULL,
+  proxy_ticket_expires_at TIMESTAMP NULL,
+  last_error TEXT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-  KEY idx_created_at (created_at)
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_owner_id (owner_id),
+  KEY idx_slurm_job_id (slurm_job_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
