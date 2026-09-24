@@ -33,7 +33,7 @@ export function register(coreApi) {
     component: () => <Dashboard coreApi={coreApi} />,
     position: 11, // placeholder - see comment above; real value depends on core's published numbers
     // Direct left-sidebar shortcut into this exact tab (core commit
-    // 4738a8a) - navigates to /dashboard?tab=pandda2inspect, landing on
+    // 4738a8a) - navigates to /dashboard?tab=doppio, landing on
     // the real Dashboard tab bar, not a separate page. This is what
     // registerMenuPage was being used for before; that route could never
     // render Dashboard's own tab bar, which was the actual complaint.
@@ -42,7 +42,7 @@ export function register(coreApi) {
 
   coreApi.registerDashboardTab(manifest.id, {
     key: `${manifest.id}-setup`,
-    label: 'pandda2.inspect setup',
+    label: 'Doppio setup',
     component: () => <SetupTab coreApi={coreApi} />,
     position: 12
   });
