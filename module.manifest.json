@@ -1,9 +1,9 @@
 {
-  "id": "pandda2inspect",
-  "label": "PanDDA2 Inspect",
-  "version": "0.1.29",
-  "tablePrefix": "pandda2inspect_",
-  "mountPath": "/pandda2inspect",
+  "id": "doppio",
+  "label": "Doppio",
+  "version": "0.1.2",
+  "tablePrefix": "doppio_",
+  "mountPath": "/doppio",
   "backendEntry": "backend/index.js",
   "frontendEntry": "frontend/index.js"
 }
