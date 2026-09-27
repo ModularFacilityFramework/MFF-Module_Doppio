@@ -1,15 +1,15 @@
-// Non-database config for this module, via coreApi.getModuleConfig() (see
-// docs/MFF-Core_module-core-api.md) - core's own App_backend/.env,
-// namespaced MODULE_DOPPIO_*, prefix already stripped by core. Database
-// credentials are a separate, still-legacy mechanism (module-local .env,
-// see config/database.js) - not touched here.
+// This module's own config keys, declared in module.manifest.json's
+// `config` array and read back via the one coreApi.getModuleConfig() call
+// backend/index.js already makes (docs/MFF-Core_env-policy.md - one
+// mechanism for everything a module needs, database credentials included,
+// no separate path for "non-database" settings). Takes the already-resolved
+// config object, not coreApi itself, so that single call stays the only one.
 //
-// MODULE_DOPPIO_SLURM_TIME is the only thing that ends a doppio-web
-// session today - the SLURM module has no cancel route (see
+// SLURM_TIME is the only thing that ends a doppio-web session today - the
+// SLURM module has no cancel route (see
 // docs/MFF-Module-SLURM_slurm-config.md), so a session's wall-clock time
 // limit is its real lifecycle bound. Keep it conservative.
-function resolveDoppioConfig(coreApi) {
-  const cfg = coreApi.getModuleConfig();
+function resolveDoppioConfig(cfg) {
   return {
     slurmPartition: cfg.SLURM_PARTITION || null,
     slurmGres: cfg.SLURM_GRES || null,
