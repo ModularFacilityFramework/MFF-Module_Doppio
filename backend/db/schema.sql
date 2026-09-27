@@ -19,9 +19,9 @@ CREATE TABLE IF NOT EXISTS doppio_page_access (
 -- the host/port this module alone discovers via the status file
 -- doppioSlurm.js's submit.sh writes into work_dir once doppio-web is
 -- confirmed listening (SLURM itself never sees or touches that file).
--- No FK to setup_users(id) here on purpose: this file also runs standalone
--- against dev/db/dev-setup.js's throwaway <id>_dev database, which has no
--- setup_users table at all.
+-- No FK to setup_users(id) here on purpose - core's own schema can change;
+-- owner_id is validated at the application layer (coreApi.authenticateToken
+-- populates req.user), not enforced by the database.
 CREATE TABLE IF NOT EXISTS doppio_sessions (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   owner_id BIGINT NOT NULL,
