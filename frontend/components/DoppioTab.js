@@ -65,9 +65,9 @@ function DoppioTab({ coreApi }) {
   }, [session, stopPolling]);
 
   // Once running, mint a proxy ticket and build the iframe URL off the
-  // same axios instance's own baseURL - the reliable source for the
-  // absolute path the browser can actually reach (see
-  // dev/src/mockCoreApi.frontend.js for how it's set locally).
+  // same axios instance's own baseURL - core's own real coreApi.api client
+  // (see docs/MFF-Core_module-core-api.md) - the reliable source for the
+  // absolute path the browser can actually reach.
   useEffect(() => {
     if (!session) return;
     if (session.appState === 'running' && !ticketUrl) {
