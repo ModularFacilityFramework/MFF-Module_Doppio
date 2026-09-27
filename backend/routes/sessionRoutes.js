@@ -15,7 +15,6 @@
 const express = require('express');
 const path = require('path');
 const manifest = require('../../module.manifest.json');
-const resolveDoppioConfig = require('../config/doppioConfig');
 const doppioSlurm = require('../services/doppioSlurm');
 
 const TERMINAL_FAILURE_STATES = ['FAILED', 'CANCELLED', 'TIMEOUT', 'OUT_OF_MEMORY', 'NODE_FAIL'];
@@ -39,9 +38,8 @@ function serializeSession(row) {
   };
 }
 
-module.exports = function buildSessionRouter(coreApi) {
+module.exports = function buildSessionRouter(coreApi, cfg) {
   const router = express.Router();
-  const cfg = resolveDoppioConfig(coreApi);
 
   async function fetchOwnedSession(conn, id, ownerId) {
     const rows = await conn.query('SELECT * FROM doppio_sessions WHERE id = ?', [id]);
