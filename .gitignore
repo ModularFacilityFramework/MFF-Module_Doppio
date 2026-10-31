@@ -8,7 +8,8 @@ npm-debug.log*
 Thumbs.db
 .idea/
 .vscode/
-.claude/
+.claude/*
+!.claude/settings.json
 *.swp
 *.swo
 coverage/
