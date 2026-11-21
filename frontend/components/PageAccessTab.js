@@ -45,6 +45,8 @@ function PageAccessTab({ coreApi }) {
       })
       .catch(err => setError(err.message))
       .finally(() => setLoading(false));
+    // setDraft's identity is core's to keep stable; refetching on it would reload the page-access list
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api]);
 
   function toggleRole(pageKey, role) {
