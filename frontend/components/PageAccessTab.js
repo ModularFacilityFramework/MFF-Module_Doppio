@@ -1,4 +1,6 @@
 import React, { useEffect, useState } from 'react';
+import { readPageState, writePageState } from '../pageState';
+import { sanitizeDraft } from '../accessDraft';
 
 const wrapperStyle = { border: '1px solid #ddd', borderRadius: '4px', overflow: 'auto' };
 const tableStyle = { width: '100%', borderCollapse: 'collapse' };
@@ -11,21 +13,38 @@ const hintStyle = { fontSize: '12px', color: '#856404', backgroundColor: '#fff3c
 const saveButtonStyle = { padding: '5px 10px', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', backgroundColor: '#007bff', marginTop: '12px' };
 const savedChipStyle = { display: 'inline-block', padding: '2px 6px', margin: '0 0 0 10px', borderRadius: '3px', fontSize: '11px', color: 'white', backgroundColor: '#28a745' };
 
+const DRAFT_KEY = 'page-access-draft';
+
+const draftChipStyle = { display: 'inline-block', padding: '2px 6px', margin: '0 0 0 10px', borderRadius: '3px', fontSize: '11px', color: '#856404', backgroundColor: '#fff3cd', border: '1px solid #ffc107' };
+
 function PageAccessTab({ coreApi }) {
   const { api, useAuth, useRoles } = coreApi;
   const { userData } = useAuth();
   const { canManageUsers } = useRoles(userData);
+  const userId = userData && userData.user ? userData.user.id : null;
   const [pages, setPages] = useState([]);
   const [roles, setRoles] = useState([]);
-  const [access, setAccess] = useState({});
+  const [serverAccess, setServerAccess] = useState({});
+  // Unsaved checkbox edits, kept per user across leaving the tab and reloads.
+  const [draft, setDraft] = useState(() => readPageState(userId, DRAFT_KEY, null));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
+  const hasDraft = canManageUsers && !!draft;
+  const access = hasDraft ? draft : serverAccess;
+
+  useEffect(() => { writePageState(userId, DRAFT_KEY, draft); }, [userId, draft]);
+
   useEffect(() => {
     api.get('/doppio/page-access')
-      .then(res => { setPages(res.data.pages); setRoles(res.data.roles); setAccess(res.data.access); })
+      .then(res => {
+        setPages(res.data.pages);
+        setRoles(res.data.roles);
+        setServerAccess(res.data.access);
+        setDraft(prev => sanitizeDraft(prev, res.data.pages, res.data.roles, res.data.access));
+      })
       .catch(err => setError(err.message))
       .finally(() => setLoading(false));
   }, [api]);
@@ -33,18 +52,17 @@ function PageAccessTab({ coreApi }) {
   function toggleRole(pageKey, role) {
     if (!canManageUsers) return;
     setSaved(false);
-    setAccess(prev => {
-      const current = prev[pageKey] || [];
-      const next = current.includes(role) ? current.filter(r => r !== role) : [...current, role];
-      return { ...prev, [pageKey]: next };
-    });
+    const base = hasDraft ? draft : serverAccess;
+    const current = base[pageKey] || [];
+    const next = current.includes(role) ? current.filter(r => r !== role) : [...current, role];
+    setDraft({ ...base, [pageKey]: next });
   }
 
   function handleSave() {
     setSaving(true);
     setError('');
     api.put('/doppio/page-access', { access })
-      .then(() => setSaved(true))
+      .then(() => { setServerAccess(access); setDraft(null); setSaved(true); })
       .catch(err => setError(err.message))
       .finally(() => setSaving(false));
   }
@@ -76,6 +94,7 @@ function PageAccessTab({ coreApi }) {
         <div>
           <button style={saveButtonStyle} onClick={handleSave} disabled={saving}>{saving ? 'Saving...' : 'Save'}</button>
           {saved && <span style={savedChipStyle}>Saved</span>}
+          {hasDraft && !saved && <span style={draftChipStyle}>Unsaved changes</span>}
         </div>
       )}
     </div>
