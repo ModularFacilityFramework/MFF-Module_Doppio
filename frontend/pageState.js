@@ -1,34 +1,17 @@
-// Per-user, reload-surviving page state - the single place this module gets
-// it from, so switching to mff-core's shared page-state helper (CLAUDE.md,
-// "Page state persistence") is a change to this file only: no component
-// imports anything else for persistence.
-//
-// Interim implementation: browser localStorage, keyed by module + user id +
-// state key. It survives leaving the page, reloading and logging out (core
-// does not clear it); it is per browser, not per account across devices -
-// the core helper is expected to replace that.
-const PREFIX = 'mff:doppio:';
+// Per-user, reload-surviving page state (CLAUDE.md, "Page state persistence").
+// Thin wrapper over core's coreApi.usePageState so every component gets it from
+// one place. Key names must start with this module's id, e.g. 'doppio.page.what'.
+// On an older core without coreApi.usePageState it degrades to plain useState
+// (nothing persisted, nothing broken). core's presence of the hook never changes
+// during a session, so the hook order stays stable.
+import { useState } from 'react';
 
-function storageKey(userId, key) {
-  return `${PREFIX}${userId}:${key}`;
+function useLocalFallback(key, defaultValue) {
+  const [value, setValue] = useState(defaultValue);
+  return [value, setValue, () => setValue(defaultValue)];
 }
 
-export function readPageState(userId, key, fallback) {
-  if (userId === undefined || userId === null) return fallback;
-  try {
-    const raw = window.localStorage.getItem(storageKey(userId, key));
-    return raw === null ? fallback : JSON.parse(raw);
-  } catch (err) {
-    return fallback;
-  }
-}
-
-export function writePageState(userId, key, value) {
-  if (userId === undefined || userId === null) return;
-  try {
-    if (value === undefined || value === null) window.localStorage.removeItem(storageKey(userId, key));
-    else window.localStorage.setItem(storageKey(userId, key), JSON.stringify(value));
-  } catch (err) {
-    // storage full/blocked: state just won't persist, the page still works
-  }
+export function usePageState(coreApi, key, defaultValue, validate) {
+  const hook = typeof coreApi.usePageState === 'function' ? coreApi.usePageState : useLocalFallback;
+  return hook(key, defaultValue, validate);
 }

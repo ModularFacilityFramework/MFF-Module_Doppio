@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { readPageState, writePageState } from '../pageState';
+import { usePageState } from '../pageState';
 import { sanitizeDraft } from '../accessDraft';
 
 const wrapperStyle = { border: '1px solid #ddd', borderRadius: '4px', overflow: 'auto' };
@@ -13,7 +13,8 @@ const hintStyle = { fontSize: '12px', color: '#856404', backgroundColor: '#fff3c
 const saveButtonStyle = { padding: '5px 10px', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', backgroundColor: '#007bff', marginTop: '12px' };
 const savedChipStyle = { display: 'inline-block', padding: '2px 6px', margin: '0 0 0 10px', borderRadius: '3px', fontSize: '11px', color: 'white', backgroundColor: '#28a745' };
 
-const DRAFT_KEY = 'page-access-draft';
+const DRAFT_KEY = 'doppio.pageAccess.draft';
+const isDraft = value => value == null || (typeof value === 'object' && !Array.isArray(value));
 
 const draftChipStyle = { display: 'inline-block', padding: '2px 6px', margin: '0 0 0 10px', borderRadius: '3px', fontSize: '11px', color: '#856404', backgroundColor: '#fff3cd', border: '1px solid #ffc107' };
 
@@ -21,12 +22,11 @@ function PageAccessTab({ coreApi }) {
   const { api, useAuth, useRoles } = coreApi;
   const { userData } = useAuth();
   const { canManageUsers } = useRoles(userData);
-  const userId = userData && userData.user ? userData.user.id : null;
   const [pages, setPages] = useState([]);
   const [roles, setRoles] = useState([]);
   const [serverAccess, setServerAccess] = useState({});
   // Unsaved checkbox edits, kept per user across leaving the tab and reloads.
-  const [draft, setDraft] = useState(() => readPageState(userId, DRAFT_KEY, null));
+  const [draft, setDraft, resetDraft] = usePageState(coreApi, DRAFT_KEY, null, isDraft);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -34,8 +34,6 @@ function PageAccessTab({ coreApi }) {
 
   const hasDraft = canManageUsers && !!draft;
   const access = hasDraft ? draft : serverAccess;
-
-  useEffect(() => { writePageState(userId, DRAFT_KEY, draft); }, [userId, draft]);
 
   useEffect(() => {
     api.get('/doppio/page-access')
@@ -62,7 +60,7 @@ function PageAccessTab({ coreApi }) {
     setSaving(true);
     setError('');
     api.put('/doppio/page-access', { access })
-      .then(() => { setServerAccess(access); setDraft(null); setSaved(true); })
+      .then(() => { setServerAccess(access); resetDraft(); setSaved(true); })
       .catch(err => setError(err.message))
       .finally(() => setSaving(false));
   }
