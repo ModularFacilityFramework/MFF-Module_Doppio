@@ -16,6 +16,7 @@ const express = require('express');
 const path = require('path');
 const manifest = require('../../module.manifest.json');
 const doppioSlurm = require('../services/doppioSlurm');
+const projects = require('../services/doppioProjects');
 
 const TERMINAL_FAILURE_STATES = ['FAILED', 'CANCELLED', 'TIMEOUT', 'OUT_OF_MEMORY', 'NODE_FAIL'];
 
@@ -27,6 +28,7 @@ function serializeSession(row) {
   return {
     id: row.id,
     jobName: row.job_name,
+    projectId: row.project_id == null ? null : Number(row.project_id),
     appState: row.app_state,
     slurmJobId: row.slurm_job_id,
     slurmState: row.slurm_state,
@@ -116,6 +118,8 @@ module.exports = function buildSessionRouter(coreApi, cfg) {
 
   router.post('/sessions', coreApi.authenticateToken, async (req, res) => {
     const jobName = typeof req.body.jobName === 'string' ? req.body.jobName : null;
+    const check = await projects.checkCanRun(coreApi, req.user, req.body.projectId);
+    if (!check.ok) return res.status(check.status).json({ error: check.error });
     const workspace = await coreApi.getUserWorkspacePath(req.user);
     if (!workspace.active) {
       return res.status(400).json({ error: 'No workspace available', reason: workspace.reason });
@@ -125,8 +129,8 @@ module.exports = function buildSessionRouter(coreApi, cfg) {
     let sessionId;
     try {
       const insertResult = await conn.query(
-        'INSERT INTO doppio_sessions (owner_id, job_name, work_dir, app_state) VALUES (?, ?, ?, ?)',
-        [req.user.id, jobName, '', 'submitting']
+        'INSERT INTO doppio_sessions (owner_id, project_id, job_name, work_dir, app_state) VALUES (?, ?, ?, ?, ?)',
+        [req.user.id, check.projectId, jobName, '', 'submitting']
       );
       sessionId = insertResult.insertId;
 
@@ -145,7 +149,8 @@ module.exports = function buildSessionRouter(coreApi, cfg) {
       }
 
       const rows = await conn.query('SELECT * FROM doppio_sessions WHERE id = ?', [sessionId]);
-      res.status(201).json(serializeSession(rows[0]));
+      const projectWarning = await projects.syncProjectItem(coreApi, conn, rows[0], req.headers.authorization);
+      res.status(201).json({ ...serializeSession(rows[0]), projectWarning });
     } catch (err) {
       if (sessionId) {
         await conn.query('UPDATE doppio_sessions SET app_state=?, last_error=? WHERE id=?', ['failed', err.message, sessionId]).catch(() => {});
@@ -156,10 +161,20 @@ module.exports = function buildSessionRouter(coreApi, cfg) {
     }
   });
 
+  // The caller's own sessions; ?projectId= narrows to one project, which the
+  // caller must still be able to read.
   router.get('/sessions', coreApi.authenticateToken, async (req, res) => {
+    let projectId = null;
+    if (req.query.projectId !== undefined) {
+      const check = await projects.checkCanRead(coreApi, req.user, req.query.projectId);
+      if (!check.ok) return res.status(check.status).json({ error: check.error });
+      projectId = check.projectId;
+    }
     const conn = await coreApi.pool.getConnection();
     try {
-      const rows = await conn.query('SELECT * FROM doppio_sessions WHERE owner_id = ? ORDER BY created_at DESC', [req.user.id]);
+      const rows = projectId === null
+        ? await conn.query('SELECT * FROM doppio_sessions WHERE owner_id = ? ORDER BY created_at DESC', [req.user.id])
+        : await conn.query('SELECT * FROM doppio_sessions WHERE owner_id = ? AND project_id = ? ORDER BY created_at DESC', [req.user.id, projectId]);
       res.json(rows.map(serializeSession));
     } catch (err) {
       res.status(500).json({ error: 'Failed to list sessions', message: err.message });
@@ -175,7 +190,8 @@ module.exports = function buildSessionRouter(coreApi, cfg) {
       if (!session) return res.status(status).json({ error: status === 403 ? 'Not your session' : 'Unknown session' });
 
       const refreshed = await refreshSession(conn, session, req.headers.authorization);
-      res.json(serializeSession(refreshed));
+      const projectWarning = await projects.syncProjectItem(coreApi, conn, refreshed, req.headers.authorization);
+      res.json({ ...serializeSession(refreshed), projectWarning });
     } catch (err) {
       res.status(500).json({ error: 'Failed to fetch session', message: err.message });
     } finally {
