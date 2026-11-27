@@ -46,6 +46,9 @@ CREATE TABLE IF NOT EXISTS doppio_sessions (
   -- The app_state last registered on the Science project item (NULL = not
   -- registered yet) - lets a failed registration be retried.
   project_item_state VARCHAR(20) NULL,
+  -- 1 for a pre-projects session that was moved into Science's "Project
+  -- template" project (read-only to its owner, updated through its own route).
+  project_is_template TINYINT(1) NOT NULL DEFAULT 0,
   KEY idx_owner_id (owner_id),
   KEY idx_slurm_job_id (slurm_job_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

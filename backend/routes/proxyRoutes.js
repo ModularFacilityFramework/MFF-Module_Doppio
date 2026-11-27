@@ -59,14 +59,16 @@ module.exports = function buildProxyRouter(coreApi) {
   router.post('/sessions/:id/proxy-ticket', coreApi.authenticateToken, async (req, res) => {
     const conn = await coreApi.pool.getConnection();
     try {
-      const rows = await conn.query('SELECT id, owner_id, app_state, project_id FROM doppio_sessions WHERE id = ?', [req.params.id]);
+      const rows = await conn.query('SELECT id, owner_id, app_state, project_id, project_is_template FROM doppio_sessions WHERE id = ?', [req.params.id]);
       const session = rows[0];
       if (!session) return res.status(404).json({ error: 'Unknown session' });
       if (Number(session.owner_id) !== Number(req.user.id)) return res.status(403).json({ error: 'Not your session' });
       if (session.app_state !== 'running') return res.status(409).json({ error: 'Session is not running' });
       // Working inside doppio-web runs jobs, so it needs write on the project.
       // (An archived project doesn't cut off a session that is already running.)
-      if (session.project_id != null) {
+      // A pre-projects session moved into the read-only template stays usable
+      // by its owner (checked above), as it was before.
+      if (session.project_id != null && !session.project_is_template) {
         const access = await coreApi.projects.access(req.user, Number(session.project_id));
         if (!access.ok || !access.can_write) return res.status(403).json({ error: 'You no longer have write access to this session\'s project' });
       }

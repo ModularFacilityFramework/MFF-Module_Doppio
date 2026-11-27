@@ -9,6 +9,7 @@
 // docs/MFF-Module-Doppio_config.md), so a session's SLURM wall-time is its
 // only lifecycle bound today.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { usePageState } from '../pageState';
 
 const POLL_INTERVAL_MS = 3000;
 const errorText = err => (err.response && err.response.data && err.response.data.error) || err.message;
@@ -26,7 +27,7 @@ const warningStyle = { fontSize: '12px', color: '#856404', backgroundColor: '#ff
 
 // The session view of one project. Keyed by project id from DoppioTab, so
 // switching project starts from a clean state (and stops the old polling).
-function ProjectSessions({ coreApi, projectId, picker }) {
+function ProjectSessions({ coreApi, projectId, picker, canLaunch }) {
   const { api } = coreApi;
   // undefined = still loading the initial session list, null = no session
   const [session, setSession] = useState(undefined);
@@ -137,7 +138,8 @@ function ProjectSessions({ coreApi, projectId, picker }) {
         </div>
       )}
       {!showLaunch && <div style={loadingStyle}>Waiting for Doppio to start...</div>}
-      {showLaunch && (
+      {showLaunch && !canLaunch && <div style={loadingStyle}>This session has ended. Choose a project above to launch a new one.</div>}
+      {showLaunch && canLaunch && (
         <button style={launchButtonStyle} onClick={handleLaunch} disabled={launching}>
           {launching ? 'Launching...' : 'Launch Doppio session'}
         </button>
@@ -146,22 +148,53 @@ function ProjectSessions({ coreApi, projectId, picker }) {
   );
 }
 
+const EARLIER_KEY = 'doppio.sessions.showEarlier';
+const linkButtonStyle = { padding: '0', marginLeft: '6px', background: 'none', border: 'none', color: '#007bff', cursor: 'pointer', fontSize: '12px', textDecoration: 'underline' };
+
 // Every session runs in a Science project: pick one (write access needed -
 // core's picker greys out read-only ones with the reason), then work in it.
 // The picker remembers the choice per user through rememberAs.
 function DoppioTab({ coreApi }) {
+  const { api } = coreApi;
   const ProjectPicker = coreApi.ui && coreApi.ui.ProjectPicker;
   const [projectId, setProjectId] = useState(null);
+  // A still-active session from before projects lives in the read-only
+  // "Project template", which the picker can't select - so it gets its own way in.
+  const [earlier, setEarlier] = useState(null);
+  const [showEarlier, setShowEarlier] = usePageState(coreApi, EARLIER_KEY, false, [true, false]);
+
+  useEffect(() => {
+    api.get('/doppio/sessions')
+      .then(res => setEarlier((res.data || []).find(s => s.inTemplate && !TERMINAL_STATES.includes(s.appState)) || null))
+      .catch(() => setEarlier(null)); // only the shortcut is lost; the project view reports its own errors
+  }, [api]);
 
   if (!ProjectPicker) return <div style={errorStyle}>Doppio needs a newer mff-core with project support.</div>;
 
+  const viewingEarlier = !!earlier && showEarlier;
   const picker = (
     <div style={pickerStyle}>
-      <ProjectPicker mode="single" requireWrite rememberAs={PICKER_KEY} value={projectId} onChange={id => setProjectId(id || null)} />
+      <ProjectPicker
+        mode="single"
+        requireWrite
+        rememberAs={PICKER_KEY}
+        value={projectId}
+        onChange={(id, project) => {
+          setProjectId(id || null);
+          if (project) setShowEarlier(false); // a pick by the user, not the remembered one coming back
+        }}
+      />
+      {earlier && (
+        <div style={warningStyle}>
+          {viewingEarlier ? 'Showing your session from before projects (in Project template).' : 'You have a session from before projects that is still active.'}
+          <button style={linkButtonStyle} onClick={() => setShowEarlier(!viewingEarlier)}>{viewingEarlier ? 'Back to the chosen project' : 'Open it'}</button>
+        </div>
+      )}
     </div>
   );
 
-  if (projectId === null) {
+  const shownId = viewingEarlier ? earlier.projectId : projectId;
+  if (shownId === null) {
     return (
       <div style={wrapStyle}>
         {picker}
@@ -169,7 +202,7 @@ function DoppioTab({ coreApi }) {
       </div>
     );
   }
-  return <ProjectSessions key={projectId} coreApi={coreApi} projectId={projectId} picker={picker} />;
+  return <ProjectSessions key={shownId} coreApi={coreApi} projectId={shownId} picker={picker} canLaunch={!viewingEarlier} />;
 }
 
 export default DoppioTab;
