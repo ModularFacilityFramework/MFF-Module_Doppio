@@ -8,6 +8,7 @@ const resolveDoppioConfig = require('./config/doppioConfig');
 const buildPageAccessRouter = require('./routes/pageAccessRoutes');
 const buildSessionRouter = require('./routes/sessionRoutes');
 const buildProxyRouter = require('./routes/proxyRoutes');
+const startTemplateAdoption = require('./services/templateAdoption');
 
 module.exports = function register(coreApi) {
   // One config mechanism, no exceptions (docs/MFF-Core_env-policy.md) - this
@@ -24,6 +25,7 @@ module.exports = function register(coreApi) {
   router.use(buildPageAccessRouter(moduleApi));
   router.use(buildSessionRouter(moduleApi, doppioConfig));
   router.use(buildProxyRouter(moduleApi));
+  startTemplateAdoption(moduleApi);
 
   return {
     router,
