@@ -39,6 +39,8 @@ async function checkAccess(coreApi, user, rawProjectId, needWrite) {
   if (!access.can_read) return { ok: false, status: 404, error: 'Unknown project' };
   if (!needWrite) return { ok: true, projectId, project: access.project };
 
+  // "Project template" only holds older work; refused even to those who could write there.
+  if (access.project && access.project.is_template) return { ok: false, status: 409, error: 'New sessions cannot go in the Project template - choose another project' };
   if (!access.can_write) return { ok: false, status: 403, error: 'You have read-only access to this project' };
   // Archiving doesn't lower can_write, so it is refused separately.
   if (access.project && access.project.archived) return { ok: false, status: 409, error: 'This project is archived' };
@@ -47,14 +49,6 @@ async function checkAccess(coreApi, user, rawProjectId, needWrite) {
 
 const checkCanRead = (coreApi, user, projectId) => checkAccess(coreApi, user, projectId, false);
 const checkCanRun = (coreApi, user, projectId) => checkAccess(coreApi, user, projectId, true);
-
-// New sessions never go into "Project template" (found by Science's route,
-// never by its title). If the template can't be looked up - e.g. 503 before it
-// exists - the launch is not blocked.
-async function isTemplateProject(coreApi, authHeader, projectId) {
-  const result = await coreApi.callModule(authHeader, 'science', 'GET', '/external/template');
-  return !!(result.ok && result.data && Number(result.data.id) === projectId);
-}
 
 // Upserts the session as an item of its project whenever its state differs from
 // what was last registered, so a failed attempt is retried on a later request.
@@ -82,4 +76,4 @@ async function syncProjectItem(coreApi, conn, session, authHeader) {
   }
 }
 
-module.exports = { ITEM_TYPE, TEMPLATE_BATCH, buildTemplateItem, parseProjectId, checkCanRead, checkCanRun, isTemplateProject, syncProjectItem };
+module.exports = { ITEM_TYPE, TEMPLATE_BATCH, buildTemplateItem, parseProjectId, checkCanRead, checkCanRun, syncProjectItem };
