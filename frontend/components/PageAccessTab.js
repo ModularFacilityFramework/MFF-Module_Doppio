@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { usePageState } from '../pageState';
+import { useSortedTable, getSortHeader } from '../tableSort';
 import { sanitizeDraft } from '../accessDraft';
 
 const wrapperStyle = { border: '1px solid #ddd', borderRadius: '4px', overflow: 'auto' };
@@ -49,6 +50,14 @@ function PageAccessTab({ coreApi }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api]);
 
+  // Page name sorts as text; each role column sorts by whether it is ticked (as shown, draft included).
+  const columns = { page: page => page.label };
+  roles.forEach(role => {
+    columns[`role:${role}`] = { value: page => (access[page.key] || []).includes(role), type: 'number' };
+  });
+  const table = useSortedTable(coreApi, pages, columns, { rememberAs: 'doppio.pageAccess.table' });
+  const SortHeader = getSortHeader(coreApi);
+
   function toggleRole(pageKey, role) {
     if (!canManageUsers) return;
     setSaved(false);
@@ -75,9 +84,14 @@ function PageAccessTab({ coreApi }) {
       {!canManageUsers && <p style={hintStyle}>Read-only - only staff-level users in this module can change page access.</p>}
       <div style={wrapperStyle}>
         <table style={tableStyle}>
-          <thead style={theadStyle}><tr><th style={thStyle}>Page</th>{roles.map(role => <th key={role} style={thStyle}>{role}</th>)}</tr></thead>
+          <thead style={theadStyle}>
+            <tr>
+              <SortHeader table={table} column="page" label="Page" style={thStyle}>Page</SortHeader>
+              {roles.map(role => <SortHeader key={role} table={table} column={`role:${role}`} label={role} style={thStyle}>{role}</SortHeader>)}
+            </tr>
+          </thead>
           <tbody>
-            {pages.map(page => (
+            {table.rows.map(page => (
               <tr key={page.key}>
                 <td style={tdStyle}>{page.label}</td>
                 {roles.map(role => (
