@@ -1,13 +1,14 @@
 {
   "id": "doppio",
   "label": "Doppio",
-  "version": "0.1.48",
+  "version": "0.1.49",
   "tablePrefix": "doppio_",
   "mountPath": "/doppio",
   "backendEntry": "backend/index.js",
   "frontendEntry": "frontend/index.js",
   "requires": [
-    "slurm"
+    "slurm",
+    "science"
   ],
   "config": [
     {

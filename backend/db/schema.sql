@@ -40,6 +40,12 @@ CREATE TABLE IF NOT EXISTS doppio_sessions (
   last_error TEXT NULL,
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  -- The Science project this session runs in. NULL only on rows created
+  -- before sessions were project-based.
+  project_id BIGINT NULL,
+  -- The app_state last registered on the Science project item (NULL = not
+  -- registered yet) - lets a failed registration be retried.
+  project_item_state VARCHAR(20) NULL,
   KEY idx_owner_id (owner_id),
   KEY idx_slurm_job_id (slurm_job_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

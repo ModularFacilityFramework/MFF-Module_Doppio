@@ -11,6 +11,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 const POLL_INTERVAL_MS = 3000;
+const errorText = err => (err.response && err.response.data && err.response.data.error) || err.message;
 const TERMINAL_STATES = ['failed', 'ended'];
 
 const wrapStyle = { padding: '20px' };
@@ -19,7 +20,13 @@ const errorStyle = { textAlign: 'center', padding: '20px', color: 'red', backgro
 const statusLineStyle = { fontSize: '13px', color: '#666', marginBottom: '12px' };
 const launchButtonStyle = { padding: '8px 16px', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '14px', backgroundColor: '#007bff' };
 
-function DoppioTab({ coreApi }) {
+const PICKER_KEY = 'doppio.sessions.project';
+const pickerStyle = { marginBottom: '12px' };
+const warningStyle = { fontSize: '12px', color: '#856404', backgroundColor: '#fff3cd', border: '1px solid #ffc107', borderRadius: '4px', padding: '8px 12px', marginBottom: '12px' };
+
+// The session view of one project. Keyed by project id from DoppioTab, so
+// switching project starts from a clean state (and stops the old polling).
+function ProjectSessions({ coreApi, projectId, picker }) {
   const { api } = coreApi;
   // undefined = still loading the initial session list, null = no session
   const [session, setSession] = useState(undefined);
@@ -27,6 +34,8 @@ function DoppioTab({ coreApi }) {
   const [error, setError] = useState('');
   const [launching, setLaunching] = useState(false);
   const pollRef = useRef(null);
+  // A reply arriving after the user switched project must not start polling again.
+  const mountedRef = useRef(true);
 
   const stopPolling = useCallback(() => {
     if (pollRef.current) {
@@ -38,7 +47,7 @@ function DoppioTab({ coreApi }) {
   const refreshSession = useCallback((id) => {
     api.get(`/doppio/sessions/${id}`)
       .then(res => setSession(res.data))
-      .catch(err => setError(err.message));
+      .catch(err => setError(errorText(err)));
   }, [api]);
 
   const startPolling = useCallback((id) => {
@@ -46,17 +55,20 @@ function DoppioTab({ coreApi }) {
     pollRef.current = setInterval(() => refreshSession(id), POLL_INTERVAL_MS);
   }, [refreshSession, stopPolling]);
 
-  // On mount, resume the most recent session (if still active) rather than
-  // always starting fresh - avoids double-submitting a job on page reload.
+  // On mount, resume this project's most recent session (if still active)
+  // rather than always starting fresh - avoids double-submitting a job on
+  // page reload.
   useEffect(() => {
-    api.get('/doppio/sessions')
+    mountedRef.current = true;
+    api.get('/doppio/sessions', { params: { projectId } })
       .then(res => {
+        if (!mountedRef.current) return;
         const latest = (res.data || [])[0] || null;
         setSession(latest);
         if (latest && !TERMINAL_STATES.includes(latest.appState)) startPolling(latest.id);
       })
-      .catch(err => { setError(err.message); setSession(null); });
-    return () => stopPolling();
+      .catch(err => { setError(errorText(err)); setSession(null); });
+    return () => { mountedRef.current = false; stopPolling(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -76,7 +88,7 @@ function DoppioTab({ coreApi }) {
           const base = api.defaults.baseURL || '';
           setTicketUrl(`${base}/doppio/sessions/${session.id}/proxy/?ticket=${res.data.ticket}`);
         })
-        .catch(err => setError(err.message));
+        .catch(err => setError(errorText(err)));
     } else if (session.appState !== 'running' && ticketUrl) {
       setTicketUrl(null);
     }
@@ -86,26 +98,37 @@ function DoppioTab({ coreApi }) {
   function handleLaunch() {
     setLaunching(true);
     setError('');
-    api.post('/doppio/sessions', {})
+    api.post('/doppio/sessions', { projectId })
       .then(res => {
+        if (!mountedRef.current) return;
         setSession(res.data);
         startPolling(res.data.id);
       })
-      .catch(err => setError(err.message))
+      .catch(err => setError(errorText(err)))
       .finally(() => setLaunching(false));
   }
 
-  if (session === undefined) return <div style={loadingStyle}>Loading...</div>;
+  if (session === undefined) return <div style={wrapStyle}>{picker}<div style={loadingStyle}>Loading...</div></div>;
 
   if (session && session.appState === 'running' && ticketUrl) {
-    return <iframe src={ticketUrl} title="Doppio" style={{ width: '100%', height: '80vh', border: 'none' }} />;
+    return (
+      <div>
+        <div style={wrapStyle}>
+          {picker}
+          {session.projectWarning && <div style={warningStyle}>{session.projectWarning}</div>}
+        </div>
+        <iframe src={ticketUrl} title="Doppio" style={{ width: '100%', height: '80vh', border: 'none' }} />
+      </div>
+    );
   }
 
   const showLaunch = !session || TERMINAL_STATES.includes(session.appState);
 
   return (
     <div style={wrapStyle}>
+      {picker}
       {error && <div style={errorStyle}>{error}</div>}
+      {session && session.projectWarning && <div style={warningStyle}>{session.projectWarning}</div>}
       {session && (
         <div style={statusLineStyle}>
           Status: {session.appState}
@@ -121,6 +144,32 @@ function DoppioTab({ coreApi }) {
       )}
     </div>
   );
+}
+
+// Every session runs in a Science project: pick one (write access needed -
+// core's picker greys out read-only ones with the reason), then work in it.
+// The picker remembers the choice per user through rememberAs.
+function DoppioTab({ coreApi }) {
+  const ProjectPicker = coreApi.ui && coreApi.ui.ProjectPicker;
+  const [projectId, setProjectId] = useState(null);
+
+  if (!ProjectPicker) return <div style={errorStyle}>Doppio needs a newer mff-core with project support.</div>;
+
+  const picker = (
+    <div style={pickerStyle}>
+      <ProjectPicker mode="single" requireWrite rememberAs={PICKER_KEY} value={projectId} onChange={id => setProjectId(id || null)} />
+    </div>
+  );
+
+  if (projectId === null) {
+    return (
+      <div style={wrapStyle}>
+        {picker}
+        <div style={loadingStyle}>Choose a project to launch or resume a Doppio session.</div>
+      </div>
+    );
+  }
+  return <ProjectSessions key={projectId} coreApi={coreApi} projectId={projectId} picker={picker} />;
 }
 
 export default DoppioTab;
