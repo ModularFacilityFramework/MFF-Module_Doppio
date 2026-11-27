@@ -121,9 +121,6 @@ module.exports = function buildSessionRouter(coreApi, cfg) {
     const jobName = typeof req.body.jobName === 'string' ? req.body.jobName : null;
     const check = await projects.checkCanRun(coreApi, req.user, req.body.projectId);
     if (!check.ok) return res.status(check.status).json({ error: check.error });
-    if (await projects.isTemplateProject(coreApi, req.headers.authorization, check.projectId)) {
-      return res.status(409).json({ error: 'New sessions cannot go in the Project template - choose another project' });
-    }
     const workspace = await coreApi.getUserWorkspacePath(req.user);
     if (!workspace.active) {
       return res.status(400).json({ error: 'No workspace available', reason: workspace.reason });
