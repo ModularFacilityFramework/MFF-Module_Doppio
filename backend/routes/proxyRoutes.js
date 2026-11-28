@@ -27,36 +27,47 @@
 const express = require('express');
 const crypto = require('crypto');
 const httpProxy = require('http-proxy');
+const { Readable } = require('stream');
 const manifest = require('../../module.manifest.json');
-
-// Sliding idle window: every validated request (query ticket or cookie)
-// pushes the ticket's expiry forward by this much. A session idle longer
-// than this needs the parent tab to mint a fresh ticket (POST
-// /sessions/:id/proxy-ticket again) and reload the iframe - a known
-// limitation, not handled automatically from inside the iframe itself.
-const TICKET_IDLE_TTL_MS = 20 * 60 * 1000;
-const COOKIE_NAME = 'doppio_proxy_ticket';
+const { createProxySignIn, mayUseSession, TICKET_IDLE_TTL_MS, COOKIE_NAME } = require('../services/proxySignIn');
 
 function cookiePathFor(coreApi, sessionId) {
   return `${coreApi.apiBasePath}${manifest.mountPath}/sessions/${sessionId}/proxy`;
 }
 
-function readCookie(req, name) {
-  const header = req.headers.cookie;
-  if (!header) return null;
-  for (const part of header.split(';')) {
-    const idx = part.indexOf('=');
-    if (idx === -1) continue;
-    if (part.slice(0, idx).trim() === name) return decodeURIComponent(part.slice(idx + 1).trim());
-  }
-  return null;
+// core's express.json has already consumed a JSON body, so it has to be sent on
+// again; form and binary bodies are still unread and stream through untouched.
+function consumedJsonBody(req) {
+  if (!req.readableEnded || req.body === undefined || !req.is('application/json')) return null;
+  if (req.headers['content-length'] === '0') return null;
+  return Buffer.from(JSON.stringify(req.body));
 }
 
 module.exports = function buildProxyRouter(coreApi) {
   const router = express.Router();
   const proxy = httpProxy.createProxyServer({});
+  const signIn = createProxySignIn(coreApi);
+
+  proxy.on('proxyRes', (proxyRes) => {
+    // doppio-web's own cookie is never used (see the header comment), and
+    // forwarding it would replace this module's ticket cookie.
+    delete proxyRes.headers['set-cookie'];
+    // core needs form posts to send a real Origin, which no-referrer prevents.
+    if (/no-referrer(?!-)/i.test(proxyRes.headers['referrer-policy'] || '')) delete proxyRes.headers['referrer-policy'];
+  });
+
+  // The proxy paths are signed in by this module's ticket (manifest
+  // "identifiedRoutes"). An older core has no such registration, and its login
+  // gate then refuses these paths.
+  if (typeof coreApi.registerIdentifiedRoute === 'function') {
+    coreApi.registerIdentifiedRoute('/sessions/:id/proxy', { identify: signIn.identify });
+  } else {
+    console.warn('doppio: this mff-core has no registerIdentifiedRoute - the live session view needs core 0.1.233 or later');
+  }
 
   router.post('/sessions/:id/proxy-ticket', coreApi.authenticateToken, async (req, res) => {
+    // "view as" is read-only; a ticket would let it work inside the session.
+    if (req.user.viewAs) return res.status(403).json({ error: 'The live session cannot be opened while viewing as another user' });
     const conn = await coreApi.pool.getConnection();
     try {
       const rows = await conn.query('SELECT id, owner_id, app_state, project_id, project_is_template FROM doppio_sessions WHERE id = ?', [req.params.id]);
@@ -64,14 +75,7 @@ module.exports = function buildProxyRouter(coreApi) {
       if (!session) return res.status(404).json({ error: 'Unknown session' });
       if (Number(session.owner_id) !== Number(req.user.id)) return res.status(403).json({ error: 'Not your session' });
       if (session.app_state !== 'running') return res.status(409).json({ error: 'Session is not running' });
-      // Working inside doppio-web runs jobs, so it needs write on the project.
-      // (An archived project doesn't cut off a session that is already running.)
-      // A pre-projects session moved into the read-only template stays usable
-      // by its owner (checked above), as it was before.
-      if (session.project_id != null && !session.project_is_template) {
-        const access = await coreApi.projects.access(req.user, Number(session.project_id));
-        if (!access.ok || !access.can_write) return res.status(403).json({ error: 'You no longer have write access to this session\'s project' });
-      }
+      if (!(await mayUseSession(coreApi, req.user, session))) return res.status(403).json({ error: 'You no longer have write access to this session\'s project' });
 
       const ticket = crypto.randomBytes(24).toString('hex');
       const expiresAt = new Date(Date.now() + TICKET_IDLE_TTL_MS);
@@ -87,7 +91,8 @@ module.exports = function buildProxyRouter(coreApi) {
   // Deliberately NOT behind coreApi.authenticateToken - the browser reaches
   // this via a plain <iframe src>, which can't send an Authorization
   // header. The proxy ticket (query param on first hit, cookie afterward)
-  // is this route's own auth.
+  // is this route's sign-in: core calls proxySignIn's identify() first, and
+  // the handler does not trust a request that has not passed that check.
   //
   // Registered on both /proxy and /proxy/*splat: Express 5's *splat
   // wildcard requires at least one path segment after the trailing slash,
@@ -95,28 +100,17 @@ module.exports = function buildProxyRouter(coreApi) {
   // doppio-web's own top-level page (DOPPIO_BASE_URL ends in /, and the
   // iframe's initial src is exactly that root, with no path after it).
   const proxyHandler = async (req, res) => {
-    const presentedTicket = req.query.ticket || readCookie(req, COOKIE_NAME);
-    if (!presentedTicket) return res.status(401).send('Missing ticket');
-
-    const conn = await coreApi.pool.getConnection();
-    let session;
+    let signedIn;
     try {
-      const rows = await conn.query('SELECT * FROM doppio_sessions WHERE id = ?', [req.params.id]);
-      session = rows[0];
-      if (session && session.proxy_ticket === presentedTicket &&
-          session.proxy_ticket_expires_at && new Date(session.proxy_ticket_expires_at).getTime() >= Date.now()) {
-        // Slide the idle window forward on every validated hit.
-        await conn.query('UPDATE doppio_sessions SET proxy_ticket_expires_at=? WHERE id=?', [new Date(Date.now() + TICKET_IDLE_TTL_MS), session.id]);
-      }
-    } finally {
-      conn.release();
+      signedIn = req.doppioProxy || await signIn.check(req, req.params.id);
+    } catch (err) {
+      return res.status(503).send('Could not check the session ticket');
     }
-    if (!session) return res.status(404).send('Unknown session');
+    if (!signedIn || Number(signedIn.session.id) !== Number(req.params.id)) return res.status(401).send('Missing, invalid or expired ticket');
+    const { session, viaQuery } = signedIn;
     if (session.app_state !== 'running' || !session.host || !session.port) return res.status(409).send('Session is not running');
-    if (!session.proxy_ticket || session.proxy_ticket !== presentedTicket) return res.status(401).send('Invalid ticket');
-    if (!session.proxy_ticket_expires_at || new Date(session.proxy_ticket_expires_at).getTime() < Date.now()) return res.status(401).send('Ticket expired');
 
-    res.cookie(COOKIE_NAME, presentedTicket, {
+    res.cookie(COOKIE_NAME, signedIn.ticket, {
       path: cookiePathFor(coreApi, session.id),
       httpOnly: true,
       sameSite: 'lax',
@@ -138,11 +132,20 @@ module.exports = function buildProxyRouter(coreApi) {
     // req.originalUrl, not req.url, to avoid every doppio-generated link
     // silently pointing at the wrong path.
     const outgoing = new URL(req.originalUrl, 'http://internal');
-    outgoing.searchParams.delete('ticket');
+    if (viaQuery) outgoing.searchParams.delete('ticket'); // ours; doppio-web's own parameters pass through
     outgoing.searchParams.set('token', session.token);
     req.url = outgoing.pathname + outgoing.search;
 
-    proxy.web(req, res, { target: `http://${session.host}:${session.port}`, changeOrigin: true }, (err) => {
+    const options = { target: `http://${session.host}:${session.port}`, changeOrigin: true };
+    const body = consumedJsonBody(req);
+    if (body) {
+      req.headers['content-length'] = String(body.length);
+      delete req.headers['transfer-encoding'];
+      delete req.headers['content-encoding'];
+      options.buffer = Readable.from([body]);
+    }
+
+    proxy.web(req, res, options, (err) => {
       if (!res.headersSent) res.status(502);
       res.end(`Proxy error: ${err.message}`);
     });
