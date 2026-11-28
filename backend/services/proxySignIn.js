@@ -99,7 +99,23 @@ function createProxySignIn(coreApi) {
     return Number(signedIn.session.owner_id);
   }
 
-  return { check, identify };
+  // The user's sign-in ended (core.onUserSignOut: logout, expiry, deactivation,
+  // password change, deletion): none of their tickets works any more. check()
+  // reads the ticket from the database every time, so this is immediate for new
+  // requests. Opening the Doppio page again after signing in gets a new ticket.
+  async function endTicketsForUser(userId) {
+    const conn = await coreApi.pool.getConnection();
+    try {
+      await conn.query(
+        'UPDATE doppio_sessions SET proxy_ticket=NULL, proxy_ticket_expires_at=NULL, updated_at=updated_at WHERE owner_id=? AND proxy_ticket IS NOT NULL',
+        [Number(userId)]
+      );
+    } finally {
+      conn.release();
+    }
+  }
+
+  return { check, identify, endTicketsForUser };
 }
 
 module.exports = { createProxySignIn, mayUseSession, TICKET_IDLE_TTL_MS, COOKIE_NAME };

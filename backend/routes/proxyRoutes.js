@@ -65,6 +65,13 @@ module.exports = function buildProxyRouter(coreApi) {
     console.warn('doppio: this mff-core has no registerIdentifiedRoute - the live session view needs core 0.1.233 or later');
   }
 
+  // A ticket must not outlive its user's sign-in. A core without this hook
+  // (before 0.1.235) leaves the ticket's own idle expiry as the only limit,
+  // which also covers the endings core never reports.
+  if (typeof coreApi.onUserSignOut === 'function') {
+    coreApi.onUserSignOut(({ userId }) => signIn.endTicketsForUser(userId));
+  }
+
   router.post('/sessions/:id/proxy-ticket', coreApi.authenticateToken, async (req, res) => {
     // "view as" is read-only; a ticket would let it work inside the session.
     if (req.user.viewAs) return res.status(403).json({ error: 'The live session cannot be opened while viewing as another user' });
