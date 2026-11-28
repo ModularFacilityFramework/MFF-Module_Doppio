@@ -28,15 +28,82 @@ function sanitizeJobName(jobName) {
   return cleaned || 'doppio';
 }
 
-// Open item (see docs/MFF-Module-Doppio_config.md's "coreApi gaps"/open
-// items section): doppio-web's own docs describe app-settings.json only as
-// "the current project setting" it reads at startup, without documenting
-// its full schema or exact lookup path (cwd-relative? a fixed
-// ~/.config-style location? something else?). project_directory is this
-// plan's best-guess key name - verify against a real doppio-web install
-// before trusting this as fact, per the plan's verification section.
+// doppio-web reads its settings from one place only,
+// $XDG_CONFIG_HOME/ccpem/doppio/doppio-config/app-settings.json (~/.config when
+// unset), checked against Doppio 1.6.0b1. These are its own template defaults;
+// the settings the user already has take their place, except the two project
+// keys.
 function buildAppSettings({ workDir }) {
-  return JSON.stringify({ project_directory: path.join(workDir, 'project') }, null, 2);
+  const projectDirectory = path.join(workDir, 'project');
+  return JSON.stringify({
+    apiCheckTimeoutMs: 1000,
+    knownProjects: [projectDirectory],
+    maxResultSizeMB: 100,
+    projectDirectory,
+    suggestHiddenFilesAsInput: false,
+    themeFile: 'doppio_default.json'
+  }, null, 2);
+}
+
+// Merges the heredoc's JSON (stdin) with the copied user settings. No single
+// quotes in here: bash passes it to python3 -c inside them.
+const MERGE_SETTINGS_PY = [
+  'import json, sys',
+  'base = json.load(sys.stdin)',
+  'try:',
+  '    with open(sys.argv[1]) as f:',
+  '        merged = {**base, **json.load(f)}',
+  'except (OSError, ValueError, TypeError):',
+  '    merged = dict(base)',
+  'for key in ("projectDirectory", "knownProjects"):',
+  '    merged[key] = base[key]',
+  'with open(sys.argv[1], "w") as f:',
+  '    json.dump(merged, f, indent=2)'
+];
+
+// Gives the session a config home of its own, so doppio-web never opens or
+// changes the user's own Doppio project and settings. Pipeliner and other tools
+// read the same config home, so everything but Doppio's settings is linked to the
+// user's. A failure must stop the job: doppio-web would otherwise start on
+// whatever project the copied settings name.
+function buildConfigLines({ workDir }) {
+  return [
+    // eslint-disable-next-line no-template-curly-in-string -- bash, not JavaScript
+    'USER_CONFIG="${XDG_CONFIG_HOME:-$HOME/.config}"',
+    'CONFIG_HOME="$WORK_DIR/config"',
+    'SETTINGS_DIR="$CONFIG_HOME/ccpem/doppio/doppio-config"',
+    'RUNTIME_DIR="$WORK_DIR/runtime"',
+    '',
+    'link_others() { # link everything in $1 into $2, except the entry named $3',
+    '  local entry name',
+    '  for entry in "$1"/* "$1"/.[!.]*; do',
+    // eslint-disable-next-line no-template-curly-in-string -- bash, not JavaScript
+    '    name="${entry##*/}"',
+    '    if [ -e "$entry" ] && [ "$name" != "$3" ] && [ ! -e "$2/$name" ]; then',
+    '      ln -s "$entry" "$2/$name" || return 1',
+    '    fi',
+    '  done',
+    '}',
+    '',
+    'prepare_config() {',
+    '  mkdir -p "$SETTINGS_DIR" "$RUNTIME_DIR" || return 1',
+    '  link_others "$USER_CONFIG" "$CONFIG_HOME" ccpem || return 1',
+    '  link_others "$USER_CONFIG/ccpem" "$CONFIG_HOME/ccpem" doppio || return 1',
+    '  if [ -d "$USER_CONFIG/ccpem/doppio/doppio-config" ]; then',
+    '    cp -R "$USER_CONFIG/ccpem/doppio/doppio-config/." "$SETTINGS_DIR/" || return 1',
+    '    chmod -R u+w "$SETTINGS_DIR" || return 1',
+    '  fi',
+    `  python3 -c '${MERGE_SETTINGS_PY.join('\n')}' "$SETTINGS_DIR/app-settings.json" <<'JSON'`,
+    buildAppSettings({ workDir }),
+    'JSON',
+    '}',
+    '',
+    'if ! prepare_config; then',
+    '  echo \'{"error":"could not prepare the Doppio settings for this session"}\' > "$ERROR_FILE"',
+    '  exit 1',
+    'fi',
+    ''
+  ];
 }
 
 function buildSubmitScript({ workDir, jobName, token, baseUrlPath, cfg }) {
@@ -68,11 +135,9 @@ function buildSubmitScript({ workDir, jobName, token, baseUrlPath, cfg }) {
     `PORT=$(python3 -c "import socket; s=socket.socket(); s.bind(('',0)); print(s.getsockname()[1]); s.close()")`,
     'HOST=$(hostname -f)',
     '',
-    `cat > "$WORK_DIR/app-settings.json" <<'JSON'`,
-    buildAppSettings({ workDir }),
-    'JSON',
-    '',
-    `DOPPIO_TOKEN="$TOKEN" DOPPIO_BASE_URL="${baseUrlPath}" \\`,
+    ...buildConfigLines({ workDir }),
+    'XDG_CONFIG_HOME="$CONFIG_HOME" DOPPIO_RUNTIME_DIR="$RUNTIME_DIR" \\',
+    `  DOPPIO_TOKEN="$TOKEN" DOPPIO_BASE_URL="${baseUrlPath}" \\`,
     `  nohup ${cfg.bin} --host "$HOST" --port "$PORT" --no-browser \\`,
     '  > "$LOG_FILE" 2>&1 &',
     'DOPPIO_PID=$!',
@@ -102,9 +167,9 @@ function buildSubmitScript({ workDir, jobName, token, baseUrlPath, cfg }) {
   return lines.join('\n');
 }
 
-// Writes submit.sh into workDir. app-settings.json is written by submit.sh
-// itself at job-start time (not here) since it's generated fresh each run
-// from the same buildAppSettings() call embedded in the script text.
+// Writes submit.sh into workDir. The session's Doppio settings are written by
+// submit.sh itself at job-start time, from the compute node's view of the user's
+// config.
 async function writeSubmitScript({ workDir, jobName, token, baseUrlPath, cfg }) {
   await fs.promises.mkdir(workDir, { recursive: true });
   const script = buildSubmitScript({ workDir, jobName, token, baseUrlPath, cfg });

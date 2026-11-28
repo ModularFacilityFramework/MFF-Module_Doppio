@@ -181,7 +181,16 @@ function ProjectSessions({ coreApi, selection }) {
         </div>
       )}
       {waiting && <div style={loadingStyle}>Waiting for Doppio to start...</div>}
-      {ticket && ticket.id === runningId && <iframe src={ticket.url} title="Doppio" style={{ width: '100%', height: '80vh', border: 'none' }} />}
+      {ticket && ticket.id === runningId && (
+        <>
+          {/* doppio-web's 3D viewer needs a cross-origin isolated page, which a
+              frame inside core's page never is. */}
+          <div style={statusLineStyle}>
+            <a href={ticket.url} target="_blank" rel="noopener noreferrer">Open Doppio in a new tab</a> - needed for its 3D viewer.
+          </div>
+          <iframe src={ticket.url} title="Doppio" style={{ width: '100%', height: '80vh', border: 'none' }} />
+        </>
+      )}
     </div>
   );
 }
