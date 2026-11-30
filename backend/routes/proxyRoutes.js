@@ -35,7 +35,7 @@ const { Readable } = require('stream');
 const manifest = require('../../module.manifest.json');
 const { createProxySignIn, mayUseSession, TICKET_IDLE_TTL_MS, COOKIE_NAME } = require('../services/proxySignIn');
 const doppioDates = require('../services/doppioDates');
-const { BLOCKED_MESSAGE, appsOriginOf, allowedFromThere } = require('../services/liveViewGate');
+const { BLOCKED_MESSAGE, appsOriginOf, allowedFromThere, isForwardablePath } = require('../services/liveViewGate');
 
 function cookiePathFor(coreApi, sessionId) {
   return `${coreApi.apiBasePath}${manifest.mountPath}/sessions/${sessionId}/proxy`;
@@ -138,6 +138,7 @@ module.exports = function buildProxyRouter(coreApi) {
     if (!signedIn || Number(signedIn.session.id) !== Number(req.params.id)) return res.status(401).send('Missing, invalid or expired ticket');
     const { session, viaQuery } = signedIn;
     if (session.app_state !== 'running' || !session.host || !session.port) return res.status(409).send('Session is not running');
+    if (!isForwardablePath(req.originalUrl, cookiePathFor(coreApi, session.id))) return res.status(400).send('Bad request path');
     const pathAfterProxy = new URL(req.originalUrl, 'http://internal').pathname.slice(cookiePathFor(coreApi, session.id).length);
     if (!allowedFromThere(req, pathAfterProxy)) return res.status(403).send('Open Doppio from its start page');
 

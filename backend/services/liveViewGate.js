@@ -35,4 +35,22 @@ function allowedFromThere(req, pathAfterProxy) {
   return req.method === 'GET' && ENTRY_PATHS.includes(pathAfterProxy);
 }
 
-module.exports = { BLOCKED_MESSAGE, appsOriginOf, allowedFromThere };
+// The proxy sends the path on to doppio-web, which decodes it once. Refused: a
+// path that is not under this session's own proxy address as written, and one
+// that has, plain or encoded, a "." or ".." segment (with or without
+// ";parameters"), a backslash, a NUL or a raw "#". Newer cores refuse most of
+// these themselves; deployments may not have one yet.
+function isForwardablePath(rawUrl, proxyPath) {
+  const rawPath = rawUrl.split('?')[0];
+  if (rawPath !== proxyPath && !rawPath.startsWith(`${proxyPath}/`)) return false;
+  let decoded;
+  try {
+    decoded = decodeURIComponent(rawPath);
+  } catch (err) {
+    return false;
+  }
+  if (rawPath.includes('#') || decoded.includes('\\') || decoded.includes('\0')) return false;
+  return !decoded.split('/').some(segment => ['.', '..'].includes(segment.split(';')[0]));
+}
+
+module.exports = { BLOCKED_MESSAGE, appsOriginOf, allowedFromThere, isForwardablePath };
