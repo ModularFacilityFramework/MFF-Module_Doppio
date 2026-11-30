@@ -168,16 +168,55 @@ function buildSubmitScript({ workDir, jobName, token, baseUrlPath, cfg }) {
   return lines.join('\n');
 }
 
+// workDir is under the user's workspace, so what is in it is not to be trusted:
+// a link planted there must not make the backend read or write somewhere else.
+
+// Neither of the last two folders (the module's own, and the session's) may be
+// a link.
+async function checkOwnFolders(workDir) {
+  const parent = path.dirname(workDir);
+  const expected = path.join(await fs.promises.realpath(path.dirname(parent)), path.basename(parent), path.basename(workDir));
+  if (await fs.promises.realpath(workDir) !== expected) throw new Error('The session folder is a link');
+}
+
 // Writes submit.sh into workDir. The session's Doppio settings are written by
 // submit.sh itself at job-start time, from the compute node's view of the user's
 // config.
 async function writeSubmitScript({ workDir, jobName, token, baseUrlPath, cfg }) {
   await fs.promises.mkdir(workDir, { recursive: true });
+  await checkOwnFolders(workDir);
+  // Leftovers are removed (a link itself, never its target); status files must
+  // come from this launch.
+  for (const name of ['submit.sh', 'doppio-status.json', 'doppio-status.json.error']) {
+    await fs.promises.rm(path.join(workDir, name), { force: true });
+  }
   const script = buildSubmitScript({ workDir, jobName, token, baseUrlPath, cfg });
   const scriptPath = path.join(workDir, 'submit.sh');
-  await fs.promises.writeFile(scriptPath, script, { mode: 0o755 });
+  // 'wx' never writes through anything already there. The script holds the
+  // session's token: for its owner only.
+  await fs.promises.writeFile(scriptPath, script, { mode: 0o700, flag: 'wx' });
   return scriptPath;
 }
+
+const MAX_JOB_FILE_BYTES = 4096;
+const HOST_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,252}$/;
+
+// A small plain file written by the job, parsed. Links are not followed.
+async function readJobFile(file) {
+  const handle = await fs.promises.open(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+  try {
+    if (!(await handle.stat()).isFile()) throw new Error('not a plain file');
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(MAX_JOB_FILE_BYTES + 1), 0, MAX_JOB_FILE_BYTES + 1, 0);
+    if (bytesRead > MAX_JOB_FILE_BYTES) throw new Error('too large');
+    return JSON.parse(buffer.toString('utf8', 0, bytesRead));
+  } finally {
+    await handle.close();
+  }
+}
+
+// The user sees this, so it never repeats anything the file holds (a JSON
+// parser's own message can).
+const unreadable = (what, err) => ({ state: 'error', error: `Failed to read the ${what} file${err.code ? ` (${err.code})` : ''}` });
 
 // Reads back what submit.sh wrote. Assumes workDir (the shared/networked
 // workspace path from coreApi.getUserWorkspacePath) is also readable from
@@ -188,18 +227,21 @@ async function pollStatusFile(workDir) {
   const statusPath = path.join(workDir, 'doppio-status.json');
   const errorPath = path.join(workDir, 'doppio-status.json.error');
   try {
-    const raw = await fs.promises.readFile(statusPath, 'utf8');
-    const data = JSON.parse(raw);
+    const data = await readJobFile(statusPath);
+    // host and port become the proxy's target, "http://host:port".
+    const usable = data && typeof data.host === 'string' && HOST_NAME.test(data.host)
+      && Number.isInteger(data.port) && data.port >= 1024 && data.port <= 65535;
+    if (!usable) return { state: 'error', error: 'The status file does not name a usable address' };
     return { state: 'running', host: data.host, port: data.port };
   } catch (err) {
-    if (err.code !== 'ENOENT') return { state: 'error', error: `Failed to read status file: ${err.message}` };
+    if (err.code !== 'ENOENT') return unreadable('status', err);
   }
   try {
-    const raw = await fs.promises.readFile(errorPath, 'utf8');
-    const data = JSON.parse(raw);
-    return { state: 'error', error: data.error || 'doppio-web failed to start' };
+    const data = await readJobFile(errorPath);
+    const message = data && typeof data.error === 'string' ? data.error.slice(0, 200) : '';
+    return { state: 'error', error: message || 'doppio-web failed to start' };
   } catch (err) {
-    if (err.code !== 'ENOENT') return { state: 'error', error: `Failed to read error file: ${err.message}` };
+    if (err.code !== 'ENOENT') return unreadable('error', err);
   }
   return { state: 'pending' };
 }
