@@ -6,6 +6,7 @@ const manifest = require('../module.manifest.json');
 const createPool = require('./config/database');
 const resolveDoppioConfig = require('./config/doppioConfig');
 const buildPageAccessRouter = require('./routes/pageAccessRoutes');
+const buildSettingsRouter = require('./routes/settingsRoutes');
 const buildSessionRouter = require('./routes/sessionRoutes');
 const buildProxyRouter = require('./routes/proxyRoutes');
 const startTemplateAdoption = require('./services/templateAdoption');
@@ -23,6 +24,7 @@ module.exports = function register(coreApi) {
 
   const router = express.Router();
   router.use(buildPageAccessRouter(moduleApi));
+  router.use(buildSettingsRouter(moduleApi));
   router.use(buildSessionRouter(moduleApi, doppioConfig));
   router.use(buildProxyRouter(moduleApi));
   startTemplateAdoption(moduleApi);

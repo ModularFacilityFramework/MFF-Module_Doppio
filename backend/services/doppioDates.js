@@ -9,6 +9,9 @@
 // 2. project-info: "created" and "modified" arrive from Pipeliner as year-first
 //    text and the interface prints it as it comes.
 // 3. Moorhen's backup names build their own unpadded time after the date.
+// 4. Log and result text on screen: Pipeliner and the programs it runs write
+//    year-first or month-first dates into it. File downloads are left as they
+//    are on disk.
 
 // Runs in the browser (sent as its own source text), so it must stay
 // self-contained. Only dates are affected; numbers keep their own toLocaleString.
@@ -63,6 +66,66 @@ function rewriteProjectInfo(text) {
   return JSON.stringify(info);
 }
 
+// Dates inside running text. Every replacement keeps the text's length: the
+// interface asks for new log lines by the length of what it already has.
+// A date that is part of a path or a longer name is left alone, so links work.
+const ISO_IN_TEXT = /(?<![\w/.\\-])((?:19|20)\d{2})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?![\d/\\_-]|\.\w)/g;
+// "Mon Nov 30 16:29:26 2026" (C's ctime), with a time zone as `date` prints it.
+const MONTH_FIRST_IN_TEXT = /\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) ([ \d]\d) (\d{2}:\d{2}:\d{2})( [A-Z]{2,5})? ((?:19|20)\d{2})\b/g;
+
+function datesInText(value) {
+  if (typeof value !== 'string') return value;
+  return value
+    .replace(ISO_IN_TEXT, (match, year, month, date) => `${date}/${month}/${year}`)
+    .replace(MONTH_FIRST_IN_TEXT, (match, weekday, month, date, time, zone, year) => (
+      `${weekday} ${date.replace(' ', '0')} ${month} ${year} ${time}${zone || ''}`
+    ));
+}
+
+// Applies change() to the parsed reply; a reply that is not JSON stays as it is.
+const rewriteJson = change => text => {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch (err) {
+    return text;
+  }
+  return JSON.stringify(change(data));
+};
+
+const everyString = value => {
+  if (Array.isArray(value)) return value.map(everyString);
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, everyString(item)]));
+  return datesInText(value);
+};
+
+// { stdout, stderr }; the file names beside them are not text to be read.
+const rewriteLogs = rewriteJson(data => {
+  if (!data || typeof data !== 'object') return data;
+  ['stdout', 'stderr'].forEach(key => {
+    if (key in data) data[key] = datesInText(data[key]);
+  });
+  return data;
+});
+
+// The clean-up log comes back as one JSON string.
+const rewriteCleanupLog = rewriteJson(data => datesInText(data));
+
+// Result displays: only what is printed (text results and table cells); every
+// other field names files or drives a viewer.
+const PRINTED_KEYS = ['displayData', 'body'];
+const printedStrings = value => {
+  if (Array.isArray(value)) return value.map(printedStrings);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [
+    key, PRINTED_KEYS.includes(key) ? everyString(item) : printedStrings(item)
+  ]));
+};
+const rewriteResults = rewriteJson(printedStrings);
+
+const LOG_ROUTES = { logs: rewriteLogs, 'get-package-logs': rewriteLogs, 'project-cleanup': rewriteCleanupLog };
+const RESULT_ROUTES = ['get-job-results', 'get-node-display', 'get-node-summary'];
+
 // `locale date + " " + getHours() ":" getMinutes() ":" getSeconds()`, whatever
 // the minifier called the date. In a version where it differs, nothing is
 // replaced and the date part is still day month year through the page script.
@@ -78,7 +141,10 @@ function rewriteFor(method, pathInSession) {
   if (/^project-info\/?$/.test(pathInSession) && (method === 'GET' || method === 'PATCH')) {
     return { type: /^application\/json/i, apply: rewriteProjectInfo };
   }
+  const route = pathInSession.replace(/\/$/, '');
+  if (method === 'POST' && RESULT_ROUTES.includes(route)) return { type: /^application\/json/i, apply: rewriteResults };
   if (method !== 'GET') return null;
+  if (Object.prototype.hasOwnProperty.call(LOG_ROUTES, route)) return { type: /^application\/json/i, apply: LOG_ROUTES[route] };
   if (/^ui(\/|\/index\.html)?$/.test(pathInSession)) return { type: /^text\/html/i, apply: rewriteHtml };
   if (/^ui\/static\/js\/main\.[\w-]+\.js$/.test(pathInSession)) return { type: /javascript/i, apply: rewriteScript };
   return null;
@@ -132,6 +198,7 @@ module.exports = {
   rewriteHtml,
   rewriteProjectInfo,
   rewriteScript,
+  datesInText,
   rewriteFor,
   prepareRequest,
   sendRewritten

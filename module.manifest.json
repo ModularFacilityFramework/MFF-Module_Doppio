@@ -1,7 +1,7 @@
 {
   "id": "doppio",
   "label": "Doppio",
-  "version": "0.1.57",
+  "version": "0.1.58",
   "tablePrefix": "doppio_",
   "mountPath": "/doppio",
   "backendEntry": "backend/index.js",
@@ -18,49 +18,12 @@
   ],
   "config": [
     {
-      "key": "SLURM_PARTITION",
-      "required": true,
-      "description": "Default --partition for every doppio-web SLURM job this module submits."
-    },
-    {
-      "key": "SLURM_GRES",
-      "description": "Optional --gres value (e.g. gpu:1) for submitted jobs."
-    },
-    {
-      "key": "SLURM_CPUS_PER_TASK",
-      "description": "--cpus-per-task for submitted jobs (default: 4)."
-    },
-    {
-      "key": "SLURM_MEM",
-      "description": "--mem for submitted jobs (default: 16G)."
-    },
-    {
-      "key": "SLURM_TIME",
-      "description": "--time for submitted jobs (default: 04:00:00) - the only thing that ends a session today, since the SLURM module has no cancel route."
-    },
-    {
       "key": "LOAD_CMD",
-      "description": "Optional shell line run before launching doppio-web (e.g. 'module load ccp4/doppio')."
+      "description": "Optional shell line run before launching doppio-web (e.g. 'module load ccp4/doppio'). Server-side only; the job settings are in the app, under Doppio setup."
     },
     {
       "key": "BIN",
-      "description": "doppio-web executable name/path (default: doppio-web)."
-    },
-    {
-      "key": "WORKDIR_SUBDIR",
-      "description": "Subfolder under a user's workspace for their session working directories (default: doppio-sessions)."
-    },
-    {
-      "key": "STARTUP_TIMEOUT_S",
-      "description": "Seconds submit.sh waits for doppio-web to report ready before giving up (default: 120)."
-    },
-    {
-      "key": "STATUS_POLL_INTERVAL_MS",
-      "description": "Rate-limit for GET /sessions/:id's SLURM/status-file re-checks (default: 3000)."
-    },
-    {
-      "key": "STATUS_POLL_TIMEOUT_MS",
-      "description": "UI give-up point for a session stuck non-terminal (default: 180000)."
+      "description": "Optional doppio-web name or path (default: doppio-web, found on the job's PATH). Server-side only."
     }
   ]
 }

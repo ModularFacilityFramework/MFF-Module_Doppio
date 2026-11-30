@@ -13,6 +13,17 @@ CREATE TABLE IF NOT EXISTS doppio_page_access (
   PRIMARY KEY (page_key, role)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- The job settings chosen in Doppio setup (partition, CPUs, memory, time limit,
+-- GPUs), one row per setting; a missing row means the default
+-- (services/doppioSettings.js).
+CREATE TABLE IF NOT EXISTS doppio_settings (
+  setting_key VARCHAR(50) NOT NULL,
+  setting_value VARCHAR(255) NOT NULL,
+  updated_by BIGINT NULL,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (setting_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- One row per launched doppio-web session. SLURM's own GET /external/jobs/:jobId
 -- (coreApi.callModule) gives transient sacct-derived state on demand but has
 -- no persistent store queryable by owner - this table is that store, plus
