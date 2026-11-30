@@ -13,9 +13,9 @@ CREATE TABLE IF NOT EXISTS doppio_page_access (
   PRIMARY KEY (page_key, role)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- The job settings chosen in Doppio setup (partition, CPUs, memory, time limit,
--- GPUs), one row per setting; a missing row means the default
--- (services/doppioSettings.js).
+-- The settings chosen in Doppio setup (how Doppio is started, where it is
+-- installed, when an unused one stops), one row per setting; a missing row means
+-- the default (services/doppioSettings.js).
 CREATE TABLE IF NOT EXISTS doppio_settings (
   setting_key VARCHAR(50) NOT NULL,
   setting_value VARCHAR(255) NOT NULL,
@@ -24,15 +24,34 @@ CREATE TABLE IF NOT EXISTS doppio_settings (
   PRIMARY KEY (setting_key)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- One row per launched doppio-web session. SLURM's own GET /external/jobs/:jobId
--- (coreApi.callModule) gives transient sacct-derived state on demand but has
--- no persistent store queryable by owner - this table is that store, plus
--- the host/port this module alone discovers via the status file
--- doppioSlurm.js's submit.sh writes into work_dir once doppio-web is
--- confirmed listening (SLURM itself never sees or touches that file).
--- No FK to setup_users(id) here on purpose - core's own schema can change;
--- owner_id is validated at the application layer (coreApi.authenticateToken
--- populates req.user), not enforced by the database.
+-- One row for each time a user's Doppio server was started
+-- (services/doppioServers.js). id is the :id in the proxy path. The token is
+-- cleared when the server ends. No FK to setup_users(id) on purpose - core's
+-- own schema can change; owner_id is validated by the application.
+CREATE TABLE IF NOT EXISTS doppio_servers (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  owner_id BIGINT NOT NULL,
+  state ENUM('starting','running','stopped','failed') NOT NULL DEFAULT 'starting',
+  work_dir VARCHAR(1024) NOT NULL,
+  pid INT NULL,
+  -- The process's start time from /proc, which tells it from a later process
+  -- given the same pid.
+  pid_start VARCHAR(32) NULL,
+  port INT NULL,
+  token VARCHAR(255) NULL,
+  proxy_ticket VARCHAR(64) NULL,
+  proxy_ticket_expires_at DATETIME(3) NULL,
+  last_error TEXT NULL,
+  started_at DATETIME(3) NOT NULL,
+  last_used_at DATETIME(3) NULL,
+  ended_at DATETIME(3) NULL,
+  KEY idx_owner_id (owner_id),
+  KEY idx_state (state)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Sessions launched through SLURM by earlier versions. Nothing adds to it now;
+-- it stays as the record behind their Science project items, which
+-- services/templateAdoption.js may still need to register.
 CREATE TABLE IF NOT EXISTS doppio_sessions (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   owner_id BIGINT NOT NULL,
