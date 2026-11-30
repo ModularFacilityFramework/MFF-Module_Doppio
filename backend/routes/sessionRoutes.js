@@ -18,6 +18,7 @@ const manifest = require('../../module.manifest.json');
 const doppioSlurm = require('../services/doppioSlurm');
 const projects = require('../services/doppioProjects');
 const doppioSettings = require('../services/doppioSettings');
+const { BLOCKED_MESSAGE, appsOriginOf } = require('../services/liveViewGate');
 
 const TERMINAL_FAILURE_STATES = ['FAILED', 'CANCELLED', 'TIMEOUT', 'OUT_OF_MEMORY', 'NODE_FAIL'];
 
@@ -119,6 +120,8 @@ module.exports = function buildSessionRouter(coreApi, cfg) {
   }
 
   router.post('/sessions', coreApi.authenticateToken, async (req, res) => {
+    // First: nothing is created or sent to SLURM for a session nobody can open.
+    if (!appsOriginOf(coreApi)) return res.status(403).json({ error: BLOCKED_MESSAGE });
     const jobName = typeof req.body.jobName === 'string' ? req.body.jobName : null;
     const check = await projects.checkCanRun(coreApi, req.user, req.body.projectId);
     if (!check.ok) return res.status(check.status).json({ error: check.error });

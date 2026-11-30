@@ -9,6 +9,7 @@
 //                                   an iframe at the ticketed proxy URL, which
 //                                   is never on MFF's own web address; while
 //                                   GET /live-view says it is off, a notice
+//                                   and no launching
 // No cancel button - the SLURM module has no cancel route to call (see
 // docs/MFF-Module-Doppio_config.md), so a session's SLURM wall-time is its
 // only lifecycle bound today.
@@ -144,7 +145,7 @@ function ProjectSessions({ coreApi, selection }) {
   }, [api, runningId, canOpen]);
 
   function handleLaunch() {
-    if (!selection.canCreate) return;
+    if (!selection.canCreate || !canOpen) return;
     setLaunching(true);
     setError('');
     api.post('/doppio/sessions', { projectId })
@@ -165,10 +166,10 @@ function ProjectSessions({ coreApi, selection }) {
   return (
     <div style={wrapStyle}>
       {error && <div style={errorStyle}>{error}</div>}
-      {liveView && !liveView.available && <div style={warningStyle} role="alert">{liveView.reason} A session launched now cannot be opened.</div>}
+      {liveView && !liveView.available && <div style={warningStyle} role="alert">{liveView.reason}</div>}
       {!activeSession && !selection.isTemplate && (
         <ProjectTask selection={selection}>
-          <button style={launchButtonStyle} onClick={handleLaunch} disabled={launching || !selection.canCreate}>
+          <button style={launchButtonStyle} onClick={handleLaunch} disabled={launching || !selection.canCreate || !canOpen}>
             {launching ? 'Launching...' : 'Launch Doppio session'}
           </button>
         </ProjectTask>
