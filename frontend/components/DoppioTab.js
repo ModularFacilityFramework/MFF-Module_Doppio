@@ -13,6 +13,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { usePageState } from '../pageState';
 import { useSortedTable, getSortHeader } from '../tableSort';
+import { formatDateTime } from '../formatDate';
 
 const POLL_INTERVAL_MS = 3000;
 const TERMINAL_STATES = ['failed', 'ended'];
@@ -165,7 +166,7 @@ function ProjectSessions({ coreApi, selection }) {
                   </td>
                   <td style={tdStyle}>{row.appState}</td>
                   <td style={tdStyle}>{row.slurmJobId}</td>
-                  <td style={tdStyle}>{row.createdAt ? new Date(row.createdAt).toLocaleString('en-GB') : ''}</td>
+                  <td style={tdStyle}>{formatDateTime(row.createdAt)}</td>
                 </tr>
               ))}
             </tbody>
