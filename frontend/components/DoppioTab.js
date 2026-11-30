@@ -6,7 +6,9 @@
 //   no active session           -> "Launch" button -> POST /sessions
 //   submitting/queued/starting  -> polled waiting UI (GET /sessions/:id)
 //   running                     -> POST /sessions/:id/proxy-ticket, then
-//                                   an iframe at the ticketed proxy URL
+//                                   an iframe at the ticketed proxy URL, which
+//                                   is never on MFF's own web address; while
+//                                   GET /live-view says it is off, a notice
 // No cancel button - the SLURM module has no cancel route to call (see
 // docs/MFF-Module-Doppio_config.md), so a session's SLURM wall-time is its
 // only lifecycle bound today.
@@ -35,6 +37,20 @@ const tdStyle = { padding: '12px', textAlign: 'left', borderBottom: '1px solid #
 const selectedRowStyle = { backgroundColor: '#e7f1ff' };
 const linkButtonStyle = { padding: 0, background: 'none', border: 'none', color: '#007bff', cursor: 'pointer', fontSize: '13px', textDecoration: 'underline' };
 
+// Doppio's pages must not load on this page's own web address (see
+// backend/services/liveViewGate.js), whatever the server answers.
+function isSeparateAddress(url) {
+  if (!url) return false;
+  try {
+    return new URL(url, window.location.href).origin !== window.location.origin;
+  } catch (err) {
+    return false;
+  }
+}
+const NOT_SEPARATE = 'Doppio was not opened: the server did not give a web address for it that is separate from MFF\'s.';
+// What Doppio's frame may do; it may not take over the MFF window.
+const FRAME_SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals';
+
 const sessionName = session => session.jobName || `Doppio session ${session.id}`;
 const COLUMNS = {
   name: sessionName,
@@ -55,6 +71,7 @@ function ProjectSessions({ coreApi, selection }) {
   // longer exists) falls back to the active one, else the newest.
   const [savedId, setSavedId] = usePageState(coreApi, `doppio.sessions.selected:${projectId}`, null, isSavedSelection);
   const [ticket, setTicket] = useState(null);
+  const [liveView, setLiveView] = useState(null); // null = not yet known
   const [error, setError] = useState('');
   const [launching, setLaunching] = useState(false);
 
@@ -99,23 +116,32 @@ function ProjectSessions({ coreApi, selection }) {
     return () => { live = false; clearInterval(timer); };
   }, [api, activeIds, putSession]);
 
-  // Once running, mint a proxy ticket and build the iframe URL off the
-  // same axios instance's own baseURL - core's own real coreApi.api client
-  // (see docs/MFF-Core_module-core-api.md) - the reliable source for the
-  // absolute path the browser can actually reach.
+  useEffect(() => {
+    let live = true;
+    api.get('/doppio/live-view')
+      .then(res => { if (live) setLiveView(res.data); })
+      // Unknown: asking for a ticket is still decided by the server.
+      .catch(() => { if (live) setLiveView({ available: true }); });
+    return () => { live = false; };
+  }, [api]);
+  const canOpen = !!(liveView && liveView.available);
+
+  // Once running, mint a proxy ticket; the server answers with the address to
+  // load.
   const runningId = session && session.appState === 'running' ? session.id : null;
   useEffect(() => {
     setTicket(null);
-    if (runningId === null) return undefined;
+    if (runningId === null || !canOpen) return undefined;
     let live = true;
     api.post(`/doppio/sessions/${runningId}/proxy-ticket`)
       .then(res => {
-        const base = api.defaults.baseURL || '';
-        if (live) setTicket({ id: runningId, url: `${base}/doppio/sessions/${runningId}/proxy/?ticket=${res.data.ticket}` });
+        if (!live) return;
+        if (isSeparateAddress(res.data.url)) setTicket({ id: runningId, url: res.data.url });
+        else setError(NOT_SEPARATE);
       })
       .catch(err => { if (live) setError(errorText(err)); });
     return () => { live = false; };
-  }, [api, runningId]);
+  }, [api, runningId, canOpen]);
 
   function handleLaunch() {
     if (!selection.canCreate) return;
@@ -139,6 +165,7 @@ function ProjectSessions({ coreApi, selection }) {
   return (
     <div style={wrapStyle}>
       {error && <div style={errorStyle}>{error}</div>}
+      {liveView && !liveView.available && <div style={warningStyle} role="alert">{liveView.reason} A session launched now cannot be opened.</div>}
       {!activeSession && !selection.isTemplate && (
         <ProjectTask selection={selection}>
           <button style={launchButtonStyle} onClick={handleLaunch} disabled={launching || !selection.canCreate}>
@@ -189,7 +216,7 @@ function ProjectSessions({ coreApi, selection }) {
           <div style={statusLineStyle}>
             <a href={ticket.url} target="_blank" rel="noopener noreferrer">Open Doppio in a new tab</a> - needed for its 3D viewer.
           </div>
-          <iframe src={ticket.url} title="Doppio" style={{ width: '100%', height: '80vh', border: 'none' }} />
+          <iframe src={ticket.url} title="Doppio" sandbox={FRAME_SANDBOX} style={{ width: '100%', height: '80vh', border: 'none' }} />
         </>
       )}
     </div>
