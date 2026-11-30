@@ -1,6 +1,6 @@
 // Launches and tracks doppio-web sessions. Mirrors ABCFold's own SLURM
 // submission pattern exactly: coreApi.callModule(token, 'slurm', 'POST',
-// '/external/jobs', {workDir, jobName}) with workDir from
+// '/external/jobs', { body: { workDir, jobName } }) with workDir from
 // coreApi.getUserWorkspacePath(req.user) - see
 // docs/MFF-Core_module-core-api.md and docs/MFF-Module-SLURM_slurm-config.md
 // for both contracts. The one thing SLURM's own external API can't give us
@@ -145,7 +145,7 @@ module.exports = function buildSessionRouter(coreApi, cfg) {
       await conn.query('UPDATE doppio_sessions SET work_dir=?, token=? WHERE id=?', [workDir, token, sessionId]);
       await doppioSlurm.writeSubmitScript({ workDir, jobName, token, baseUrlPath, cfg: jobCfg });
 
-      const result = await coreApi.callModule(req.headers.authorization, 'slurm', 'POST', '/external/jobs', { workDir, jobName: `doppio-${sessionId}` });
+      const result = await coreApi.callModule(req.headers.authorization, 'slurm', 'POST', '/external/jobs', { body: { workDir, jobName: `doppio-${sessionId}` } });
       if (!result.ok) {
         await conn.query('UPDATE doppio_sessions SET app_state=?, last_error=? WHERE id=?', ['failed', result.error || `SLURM submission failed (${result.status})`, sessionId]);
       } else {
