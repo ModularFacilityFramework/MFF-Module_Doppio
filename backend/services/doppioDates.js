@@ -152,7 +152,7 @@ function rewriteFor(method, pathInSession) {
 
 // A rewritten reply carries its own ETag, so a browser's copy from before the
 // rewrite is never revalidated as current. Raise the number if a rewrite changes.
-const ETAG_MARK = '-dmy1';
+const ETAG_MARK = '-dmy2';
 const markEtag = etag => etag.replace(/("?)$/, `${ETAG_MARK}$1`);
 
 function prepareRequest(headers) {
@@ -166,7 +166,9 @@ function prepareRequest(headers) {
 }
 
 // Sends doppio-web's reply on to the browser, rewritten when it is the expected
-// kind of body. Headers already set on res (the ticket cookie) stay.
+// kind of body. Headers already set on res (the ticket cookie) stay. With
+// rewrite.required, a page that cannot be rewritten (apply returns null) is not
+// sent at all.
 function sendRewritten(proxyRes, res, rewrite) {
   const chunks = [];
   proxyRes.on('data', chunk => chunks.push(chunk));
@@ -176,7 +178,14 @@ function sendRewritten(proxyRes, res, rewrite) {
     const headers = { ...proxyRes.headers };
     const status = proxyRes.statusCode;
     const applies = status === 200 && !headers['content-encoding'] && rewrite.type.test(headers['content-type'] || '');
-    if (applies) body = Buffer.from(rewrite.apply(body.toString('utf8')), 'utf8');
+    const rewritten = applies ? rewrite.apply(body.toString('utf8')) : null;
+    if (rewrite.required && status === 200 && rewritten === null) {
+      res.statusCode = 502;
+      res.setHeader('content-type', 'text/plain; charset=utf-8');
+      res.end('This Doppio version sent a page that cannot be shown safely.');
+      return;
+    }
+    if (applies) body = Buffer.from(rewritten, 'utf8');
     if (applies || status === 304) {
       if (headers.etag) headers.etag = markEtag(headers.etag);
       delete headers['last-modified'];

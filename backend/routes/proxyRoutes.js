@@ -19,6 +19,7 @@
 //    forwarded.
 // 5. Nothing is forwarded to a port the user's server is not itself listening
 //    on (services/doppioProcess.js).
+// 6. What jobs write is only ever shown sandboxed (services/doppioSandbox.js).
 //
 // http-proxy (not http-proxy-middleware) because the target port is only known
 // per request.
@@ -30,6 +31,7 @@ const manifest = require('../../module.manifest.json');
 const { createProxySignIn, TICKET_IDLE_TTL_MS, COOKIE_NAME } = require('../services/proxySignIn');
 const { AUTH_COOKIE } = require('../services/doppioServers');
 const doppioDates = require('../services/doppioDates');
+const doppioSandbox = require('../services/doppioSandbox');
 const { BLOCKED_MESSAGE, appsOriginOf, allowedFromThere, isForwardablePath } = require('../services/liveViewGate');
 
 function cookiePathFor(coreApi, serverId) {
@@ -63,6 +65,11 @@ module.exports = function buildProxyRouter(coreApi, servers) {
     // So is which pages may keep a hold on it: core sends the strict opener
     // policy but lets an upstream one replace it.
     delete proxyRes.headers['cross-origin-opener-policy'];
+    // Anything but Doppio's own interface is sandboxed; core adds its framing
+    // rule to this one.
+    if (doppioSandbox.needsSandbox(req.method, req.doppioPath, proxyRes.headers['content-type'])) {
+      proxyRes.headers['content-security-policy'] = doppioSandbox.POLICY;
+    }
     // core needs form posts to send a real Origin, which no-referrer prevents.
     if (/no-referrer(?!-)/i.test(proxyRes.headers['referrer-policy'] || '')) delete proxyRes.headers['referrer-policy'];
     // Set by the handler for the replies that show dates (services/doppioDates.js).
@@ -176,9 +183,12 @@ module.exports = function buildProxyRouter(coreApi, servers) {
     const options = { target: `http://127.0.0.1:${port}`, changeOrigin: true };
     // Replies that show dates are rewritten on the way back; the rest stream through.
     const prefix = `${cookiePathFor(coreApi, server.id)}/`;
-    req.doppioRewrite = outgoing.pathname.startsWith(prefix)
-      ? doppioDates.rewriteFor(req.method, outgoing.pathname.slice(prefix.length))
-      : null;
+    req.doppioPath = outgoing.pathname.startsWith(prefix) ? outgoing.pathname.slice(prefix.length) : '';
+    req.doppioRewrite = doppioDates.rewriteFor(req.method, req.doppioPath);
+    if (doppioSandbox.isPage(req.method, req.doppioPath)) {
+      const dates = req.doppioRewrite;
+      req.doppioRewrite = { ...dates, required: true, apply: html => doppioSandbox.guardPage(dates.apply(html)) };
+    }
     if (req.doppioRewrite) {
       doppioDates.prepareRequest(req.headers);
       options.selfHandleResponse = true;
