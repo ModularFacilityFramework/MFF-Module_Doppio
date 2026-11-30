@@ -137,6 +137,14 @@ function buildSubmitScript({ workDir, jobName, token, baseUrlPath, cfg }) {
     'HOST=$(hostname -f)',
     '',
     ...buildConfigLines({ workDir }),
+    // doppio-web prints its token into this log: a new file, for its owner
+    // only. Anything already there goes (a link itself, never its target).
+    'rm -f -- "$LOG_FILE"',
+    'if ! (umask 077 && set -o noclobber && : > "$LOG_FILE"); then',
+    '  echo \'{"error":"could not create the Doppio log file"}\' > "$ERROR_FILE"',
+    '  exit 1',
+    'fi',
+    '',
     'XDG_CONFIG_HOME="$CONFIG_HOME" DOPPIO_RUNTIME_DIR="$RUNTIME_DIR" \\',
     `  DOPPIO_TOKEN="$TOKEN" DOPPIO_BASE_URL="${baseUrlPath}" \\`,
     `  nohup ${cfg.bin} --host "$HOST" --port "$PORT" --no-browser \\`,
