@@ -9,14 +9,15 @@
 //
 // No DELETE/cancel route here on purpose: the SLURM module has no cancel
 // route to call (see docs/MFF-Module-Doppio_config.md's "what this module
-// does NOT do" section) - a session's SLURM wall-time (MODULE_DOPPIO_SLURM_TIME)
-// is its only lifecycle bound today. The frontend must not offer a cancel
-// button for the same reason.
+// does NOT do" section) - a session's SLURM wall-time (the time limit in Doppio
+// setup) is its only lifecycle bound today. The frontend must not offer a
+// cancel button for the same reason.
 const express = require('express');
 const path = require('path');
 const manifest = require('../../module.manifest.json');
 const doppioSlurm = require('../services/doppioSlurm');
 const projects = require('../services/doppioProjects');
+const doppioSettings = require('../services/doppioSettings');
 
 const TERMINAL_FAILURE_STATES = ['FAILED', 'CANCELLED', 'TIMEOUT', 'OUT_OF_MEMORY', 'NODE_FAIL'];
 
@@ -53,7 +54,7 @@ module.exports = function buildSessionRouter(coreApi, cfg) {
   }
 
   // Re-checks SLURM job state and the workDir status file for a
-  // non-terminal session, rate-limited by MODULE_DOPPIO_STATUS_POLL_INTERVAL_MS
+  // non-terminal session, rate-limited by cfg.statusPollIntervalMs
   // so GET /sessions/:id polling from the frontend doesn't hammer either
   // SLURM's own API or the shared filesystem on every request.
   async function refreshSession(conn, session, authHeader) {
@@ -100,7 +101,7 @@ module.exports = function buildSessionRouter(coreApi, cfg) {
 
     // UI give-up point, not a scancel - if the job's still occupying a
     // SLURM allocation but never produced a usable session within
-    // MODULE_DOPPIO_STATUS_POLL_TIMEOUT_MS, stop asking the user to wait.
+    // cfg.statusPollTimeoutMs, stop asking the user to wait.
     if (!['running', 'failed', 'ended'].includes(appState)) {
       const ageMs = Date.now() - new Date(session.created_at).getTime();
       if (ageMs > cfg.statusPollTimeoutMs) {
@@ -129,6 +130,8 @@ module.exports = function buildSessionRouter(coreApi, cfg) {
     const conn = await coreApi.pool.getConnection();
     let sessionId;
     try {
+      // Read first: if the settings cannot be read, no session is created.
+      const jobCfg = doppioSettings.jobConfig(cfg, await doppioSettings.loadSettings(conn));
       const insertResult = await conn.query(
         'INSERT INTO doppio_sessions (owner_id, project_id, job_name, work_dir, app_state) VALUES (?, ?, ?, ?, ?)',
         [req.user.id, check.projectId, jobName, '', 'submitting']
@@ -140,7 +143,7 @@ module.exports = function buildSessionRouter(coreApi, cfg) {
       const token = doppioSlurm.generateToken();
 
       await conn.query('UPDATE doppio_sessions SET work_dir=?, token=? WHERE id=?', [workDir, token, sessionId]);
-      await doppioSlurm.writeSubmitScript({ workDir, jobName, token, baseUrlPath, cfg });
+      await doppioSlurm.writeSubmitScript({ workDir, jobName, token, baseUrlPath, cfg: jobCfg });
 
       const result = await coreApi.callModule(req.headers.authorization, 'slurm', 'POST', '/external/jobs', { workDir, jobName: `doppio-${sessionId}` });
       if (!result.ok) {

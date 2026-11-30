@@ -1,16 +1,16 @@
 // This module's one window - the component passed to registerDashboardTab in
 // frontend/index.js. Renders inside core's own Dashboard content wrapper, which
 // already applies the outer page padding/background. Its own tabs: the sessions
-// (DoppioTab) and Doppio setup (PageAccessTab). Whoever can open the window sees
+// (DoppioTab) and Doppio setup (SetupTab). Whoever can open the window sees
 // both; setup is read-only for those who may not change it.
 import React from 'react';
 import DoppioTab from './DoppioTab';
-import PageAccessTab from './PageAccessTab';
+import SetupTab from './SetupTab';
 import { usePageState } from '../pageState';
 
 const TABS = [
   { key: 'sessions', label: 'Sessions', Component: DoppioTab },
-  { key: 'setup', label: 'Doppio setup', Component: PageAccessTab }
+  { key: 'setup', label: 'Doppio setup', Component: SetupTab }
 ];
 const isTabKey = value => TABS.some(tab => tab.key === value);
 

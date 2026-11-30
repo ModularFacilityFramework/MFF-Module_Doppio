@@ -111,11 +111,12 @@ function buildSubmitScript({ workDir, jobName, token, baseUrlPath, cfg }) {
   const lines = [
     '#!/bin/bash',
     `#SBATCH --job-name=${safeJobName}`,
-    `#SBATCH --partition=${cfg.slurmPartition}`,
     `#SBATCH --cpus-per-task=${cfg.slurmCpusPerTask}`,
     `#SBATCH --mem=${cfg.slurmMem}`,
     `#SBATCH --time=${cfg.slurmTime}`
   ];
+  // With no partition line, sbatch uses the cluster's default partition.
+  if (cfg.slurmPartition) lines.push(`#SBATCH --partition=${cfg.slurmPartition}`);
   if (cfg.slurmGres) lines.push(`#SBATCH --gres=${cfg.slurmGres}`);
   lines.push('');
   if (cfg.loadCmd) {
