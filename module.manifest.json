@@ -1,7 +1,7 @@
 {
   "id": "doppio",
   "label": "Doppio",
-  "version": "0.1.59",
+  "version": "0.1.60",
   "tablePrefix": "doppio_",
   "mountPath": "/doppio",
   "backendEntry": "backend/index.js",
@@ -13,7 +13,8 @@
   "actsAsUsers": true,
   "identifiedRoutes": [
     {
-      "path": "/sessions/:id/proxy"
+      "path": "/sessions/:id/proxy",
+      "origin": "apps"
     }
   ],
   "config": [
