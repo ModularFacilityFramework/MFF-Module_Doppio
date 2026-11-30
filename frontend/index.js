@@ -10,8 +10,9 @@
 // entirely) is only for content that genuinely can't live in Dashboard's
 // shared tab bar - not the case here, so this module doesn't use it.
 //
-// One registration only: the module's own tabs (Sessions, Doppio setup) are
-// inside its window, see components/Dashboard.js.
+// One registration only: the module's own tabs (Doppio, Doppio setup) are
+// inside its window, see components/Dashboard.js - Doppio setup is not an entry
+// in core's own menu.
 //
 // `position` is this module's own default (lower sorts first; core's own
 // tabs publish 5/10/15, so 11 below lands in that gap) - an admin can

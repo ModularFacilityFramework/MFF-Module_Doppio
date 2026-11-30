@@ -4,12 +4,12 @@
 const express = require('express');
 const manifest = require('../module.manifest.json');
 const createPool = require('./config/database');
-const resolveDoppioConfig = require('./config/doppioConfig');
 const buildPageAccessRouter = require('./routes/pageAccessRoutes');
 const buildSettingsRouter = require('./routes/settingsRoutes');
-const buildSessionRouter = require('./routes/sessionRoutes');
+const buildServerRouter = require('./routes/serverRoutes');
 const buildProxyRouter = require('./routes/proxyRoutes');
 const startTemplateAdoption = require('./services/templateAdoption');
+const { createDoppioServers } = require('./services/doppioServers');
 
 module.exports = function register(coreApi) {
   // One config mechanism, no exceptions (docs/MFF-Core_env-policy.md) - this
@@ -19,14 +19,15 @@ module.exports = function register(coreApi) {
   // needs a config value takes the resolved object, not coreApi itself.
   const cfg = coreApi.getModuleConfig();
   const modulePool = createPool(cfg);
-  const doppioConfig = resolveDoppioConfig(cfg);
   const moduleApi = { ...coreApi, pool: modulePool };
 
   const router = express.Router();
   router.use(buildPageAccessRouter(moduleApi));
-  router.use(buildSettingsRouter(moduleApi));
-  router.use(buildSessionRouter(moduleApi, doppioConfig));
-  router.use(buildProxyRouter(moduleApi));
+  const servers = createDoppioServers(moduleApi);
+  router.use(buildSettingsRouter(moduleApi, servers));
+  router.use(buildServerRouter(moduleApi, servers));
+  router.use(buildProxyRouter(moduleApi, servers));
+  servers.startSweeping();
   startTemplateAdoption(moduleApi);
 
   return {

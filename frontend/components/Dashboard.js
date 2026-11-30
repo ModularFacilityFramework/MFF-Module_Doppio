@@ -1,15 +1,15 @@
 // This module's one window - the component passed to registerDashboardTab in
 // frontend/index.js. Renders inside core's own Dashboard content wrapper, which
-// already applies the outer page padding/background. Its own tabs: the sessions
+// already applies the outer page padding/background. Its own tabs: Doppio itself
 // (DoppioTab) and Doppio setup (SetupTab). Whoever can open the window sees
-// both; setup is read-only for those who may not change it.
+// both; setup only shows the details to those who may change them.
 import React from 'react';
 import DoppioTab from './DoppioTab';
 import SetupTab from './SetupTab';
 import { usePageState } from '../pageState';
 
 const TABS = [
-  { key: 'sessions', label: 'Sessions', Component: DoppioTab },
+  { key: 'sessions', label: 'Doppio', Component: DoppioTab },
   { key: 'setup', label: 'Doppio setup', Component: SetupTab }
 ];
 const isTabKey = value => TABS.some(tab => tab.key === value);
@@ -19,7 +19,7 @@ const tabStyle = { padding: '10px 20px', cursor: 'pointer', fontSize: '14px', ba
 const activeTabStyle = { ...tabStyle, backgroundColor: '#ffffff', border: '1px solid #dee2e6', borderBottom: '2px solid #007bff', fontWeight: 'bold' };
 
 function Dashboard({ coreApi }) {
-  // The chosen tab, kept per user; an unknown saved value falls back to Sessions.
+  // The chosen tab, kept per user; an unknown saved value falls back to Doppio.
   const [savedKey, setSavedKey] = usePageState(coreApi, 'doppio.view', TABS[0].key, isTabKey);
   const active = TABS.find(tab => tab.key === savedKey) || TABS[0];
 

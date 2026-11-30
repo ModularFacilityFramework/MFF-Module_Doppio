@@ -1,13 +1,12 @@
 {
   "id": "doppio",
   "label": "Doppio",
-  "version": "0.1.64",
+  "version": "0.1.65",
   "tablePrefix": "doppio_",
   "mountPath": "/doppio",
   "backendEntry": "backend/index.js",
   "frontendEntry": "frontend/index.js",
   "requires": [
-    "slurm",
     "science"
   ],
   "actsAsUsers": true,
@@ -17,14 +16,5 @@
       "origin": "apps"
     }
   ],
-  "config": [
-    {
-      "key": "LOAD_CMD",
-      "description": "Optional shell line run before launching doppio-web (e.g. 'module load ccp4/doppio'). Server-side only; the job settings are in the app, under Doppio setup."
-    },
-    {
-      "key": "BIN",
-      "description": "Optional doppio-web name or path (default: doppio-web, found on the job's PATH). Server-side only."
-    }
-  ]
+  "config": []
 }

@@ -1,63 +1,62 @@
-// The live reverse-proxy hop: browser <-> this module's backend <-> a
-// doppio-web process running on a SLURM compute node. See
-// docs/MFF-Module-Doppio_config.md for the full design rationale; the
-// load-bearing decisions:
+// The live reverse-proxy hop: browser <-> this module's backend <-> the user's
+// own doppio-web on 127.0.0.1 (services/doppioServers.js). See
+// docs/MFF-Module-Doppio_config.md. The load-bearing decisions:
 //
-// 1. An <iframe src> GET can't carry an Authorization header, so the
-//    browser can't reuse mff-core's own bearer token to prove it owns a
-//    session. POST /sessions/:id/proxy-ticket (a normal authenticated
-//    coreApi.apiPost call) mints a short-lived, single-session ticket for
-//    that - self-contained to this module, never touches mff-core's real
-//    credential.
-// 2. A ticket in the URL only covers the iframe's own initial GET - every
-//    sub-resource/XHR request doppio-web's own frontend JS makes afterward
-//    won't carry an arbitrary query param it doesn't know about. So the
-//    first request that presents a valid ?ticket= also gets handed a
-//    scoped, httpOnly cookie carrying that same ticket value; every
-//    subsequent proxied request (with or without ?ticket=) accepts either,
-//    and a valid hit slides the ticket's expiry forward. This keeps the
-//    "browser never learns doppio's own token" property while still
-//    working for a live single-page app, not just its first paint.
-// 3. This backend adds Doppio's own token to what it forwards.
-//
+// 1. An <iframe src> GET can't carry an Authorization header, so the browser
+//    can't use core's bearer token to prove the server is its user's.
+//    POST /sessions/:id/proxy-ticket (a normal authenticated call; :id is the
+//    server's number) makes a short-lived ticket for that one server, which
+//    never touches core's own credential.
+// 2. A ticket in the URL only covers the first GET - Doppio's page makes its own
+//    requests. So a request with a valid ticket is also given an HttpOnly cookie
+//    holding it, scoped to this server's path, and each valid request pushes its
+//    expiry forward.
+// 3. Doppio's own token stays here: it is sent to doppio-web as Doppio's cookie
+//    (never in the address, which doppio-web writes into its log), and
+//    doppio-web's Set-Cookie is never passed on.
 // 4. All of this stays off unless MFF has a web address for Doppio that is not
-//    its own (services/liveViewGate.js): then no ticket is issued and nothing
-//    is forwarded.
+//    its own (services/liveViewGate.js): then no ticket is issued and nothing is
+//    forwarded.
+// 5. Nothing is forwarded to a port the user's server is not itself listening
+//    on (services/doppioProcess.js).
 //
-// http-proxy (not http-proxy-middleware) because the proxy target
-// (compute-node host:port) is decided per-session at request time, not at
-// config/mount time - proxy.web(req, res, {target}) per call fits that
-// better than a static-target-oriented middleware.
+// http-proxy (not http-proxy-middleware) because the target port is only known
+// per request.
 const express = require('express');
 const crypto = require('crypto');
 const httpProxy = require('http-proxy');
 const { Readable } = require('stream');
 const manifest = require('../../module.manifest.json');
-const { createProxySignIn, mayUseSession, TICKET_IDLE_TTL_MS, COOKIE_NAME } = require('../services/proxySignIn');
+const { createProxySignIn, TICKET_IDLE_TTL_MS, COOKIE_NAME } = require('../services/proxySignIn');
+const { AUTH_COOKIE } = require('../services/doppioServers');
 const doppioDates = require('../services/doppioDates');
 const { BLOCKED_MESSAGE, appsOriginOf, allowedFromThere, isForwardablePath } = require('../services/liveViewGate');
 
-function cookiePathFor(coreApi, sessionId) {
-  return `${coreApi.apiBasePath}${manifest.mountPath}/sessions/${sessionId}/proxy`;
+function cookiePathFor(coreApi, serverId) {
+  return `${coreApi.apiBasePath}${manifest.mountPath}/sessions/${serverId}/proxy`;
 }
 
-// core's express.json has already consumed a JSON body, so it has to be sent on
-// again; form and binary bodies are still unread and stream through untouched.
+// On MFF's own port core's express.json has already consumed a JSON body, so it
+// has to be sent on again. Anything unread - on the apps port, every body -
+// streams through untouched.
 function consumedJsonBody(req) {
   if (!req.readableEnded || req.body === undefined || !req.is('application/json')) return null;
   if (req.headers['content-length'] === '0') return null;
   return Buffer.from(JSON.stringify(req.body));
 }
 
-module.exports = function buildProxyRouter(coreApi) {
+module.exports = function buildProxyRouter(coreApi, servers) {
   const router = express.Router();
   const proxy = httpProxy.createProxyServer({});
-  const signIn = createProxySignIn(coreApi);
+  const signIn = createProxySignIn(coreApi, servers);
 
   proxy.on('proxyRes', (proxyRes, req, res) => {
     // doppio-web's own cookie is never used (see the header comment), and
     // forwarding it would replace this module's ticket cookie.
     delete proxyRes.headers['set-cookie'];
+    // doppio-web lets some local web addresses read its replies from elsewhere.
+    // Its page here only ever calls its own address, so none of that goes on.
+    Object.keys(proxyRes.headers).filter(name => name.startsWith('access-control-')).forEach(name => delete proxyRes.headers[name]);
     // Which pages may frame this one is core's header to set, not doppio-web's.
     delete proxyRes.headers['x-frame-options'];
     delete proxyRes.headers['content-security-policy'];
@@ -92,25 +91,27 @@ module.exports = function buildProxyRouter(coreApi) {
   router.post('/sessions/:id/proxy-ticket', coreApi.authenticateToken, async (req, res) => {
     const origin = appsOriginOf(coreApi);
     if (!origin) return res.status(403).json({ error: BLOCKED_MESSAGE });
-    // "view as" is read-only; a ticket would let it work inside the session.
-    if (req.user.viewAs) return res.status(403).json({ error: 'The live session cannot be opened while viewing as another user' });
-    const conn = await coreApi.pool.getConnection();
+    // "view as" is read-only; a ticket would let it work inside Doppio.
+    if (req.user.viewAs) return res.status(403).json({ error: 'Doppio cannot be opened while viewing as another user' });
     try {
-      const rows = await conn.query('SELECT id, owner_id, app_state, project_id, project_is_template FROM doppio_sessions WHERE id = ?', [req.params.id]);
-      const session = rows[0];
-      if (!session) return res.status(404).json({ error: 'Unknown session' });
-      if (Number(session.owner_id) !== Number(req.user.id)) return res.status(403).json({ error: 'Not your session' });
-      if (session.app_state !== 'running') return res.status(409).json({ error: 'Session is not running' });
-      if (!(await mayUseSession(coreApi, req.user, session))) return res.status(403).json({ error: 'You no longer have write access to this session\'s project' });
+      const server = /^\d+$/.test(req.params.id) ? await servers.getRow(req.params.id) : null;
+      if (!server) return res.status(404).json({ error: 'Unknown Doppio server' });
+      if (Number(server.owner_id) !== Number(req.user.id)) return res.status(403).json({ error: 'Not your Doppio' });
+      if (server.state !== 'running') return res.status(409).json({ error: 'Doppio is not running' });
+      servers.forgetOwners();
+      if (!(await servers.ownerMayUse(req.user.id))) return res.status(403).json({ error: 'Doppio may no longer be started for your account' });
 
       const ticket = crypto.randomBytes(24).toString('hex');
       const expiresAt = new Date(Date.now() + TICKET_IDLE_TTL_MS);
-      await conn.query('UPDATE doppio_sessions SET proxy_ticket=?, proxy_ticket_expires_at=? WHERE id=?', [ticket, expiresAt, session.id]);
-      res.json({ ticket, expiresAt, url: `${origin}${cookiePathFor(coreApi, session.id)}/?ticket=${ticket}` });
+      const conn = await coreApi.pool.getConnection();
+      try {
+        await conn.query('UPDATE doppio_servers SET proxy_ticket=?, proxy_ticket_expires_at=? WHERE id=?', [ticket, expiresAt, server.id]);
+      } finally {
+        conn.release();
+      }
+      res.json({ ticket, expiresAt, url: `${origin}${cookiePathFor(coreApi, server.id)}/?ticket=${ticket}` });
     } catch (err) {
       res.status(500).json({ error: 'Failed to issue proxy ticket', message: err.message });
-    } finally {
-      conn.release();
     }
   });
 
@@ -122,9 +123,8 @@ module.exports = function buildProxyRouter(coreApi) {
   //
   // Registered on both /proxy and /proxy/*splat: Express 5's *splat
   // wildcard requires at least one path segment after the trailing slash,
-  // so it never matches the bare /proxy or /proxy/ root - which is exactly
-  // doppio-web's own top-level page (DOPPIO_BASE_URL ends in /, and the
-  // iframe's initial src is exactly that root, with no path after it).
+  // so it never matches the bare /proxy or /proxy/ root, which is where the
+  // iframe starts.
   const proxyHandler = async (req, res) => {
     // First, so that a ticket or cookie issued earlier opens nothing either.
     const origin = appsOriginOf(coreApi);
@@ -135,42 +135,44 @@ module.exports = function buildProxyRouter(coreApi) {
     } catch (err) {
       return res.status(503).send('Could not check the session ticket');
     }
-    if (!signedIn || Number(signedIn.session.id) !== Number(req.params.id)) return res.status(401).send('Missing, invalid or expired ticket');
-    const { session, viaQuery } = signedIn;
-    if (session.app_state !== 'running' || !session.host || !session.port) return res.status(409).send('Session is not running');
-    if (!isForwardablePath(req.originalUrl, cookiePathFor(coreApi, session.id))) return res.status(400).send('Bad request path');
-    const pathAfterProxy = new URL(req.originalUrl, 'http://internal').pathname.slice(cookiePathFor(coreApi, session.id).length);
+    if (!signedIn || Number(signedIn.server.id) !== Number(req.params.id)) return res.status(401).send('Missing, invalid or expired ticket');
+    const { server, viaQuery } = signedIn;
+    const port = servers.forwardPort(server);
+    if (!port) {
+      // Finds out what happened to it, for the Doppio tab to show.
+      if (server.state === 'running') servers.current(server.owner_id).catch(err => console.warn(`doppio: could not check server ${server.id}: ${err.message}`));
+      return res.status(409).send('Doppio is not running');
+    }
+    if (!isForwardablePath(req.originalUrl, cookiePathFor(coreApi, server.id))) return res.status(400).send('Bad request path');
+    const pathAfterProxy = new URL(req.originalUrl, 'http://internal').pathname.slice(cookiePathFor(coreApi, server.id).length);
     if (!allowedFromThere(req, pathAfterProxy)) return res.status(403).send('Open Doppio from its start page');
 
     res.cookie(COOKIE_NAME, signedIn.ticket, {
-      path: cookiePathFor(coreApi, session.id),
+      path: cookiePathFor(coreApi, server.id),
       httpOnly: true,
       sameSite: 'lax',
       secure: req.secure || origin.startsWith('https:'),
       maxAge: TICKET_IDLE_TTL_MS
     });
 
-    // Never forward the browser's own mff-core auth material (or this
-    // module's own proxy cookie) upstream to doppio-web - only this module
-    // backend's own server-held doppio token (below) authenticates the
-    // upstream hop.
+    // Nothing of the browser's sign-in goes on to doppio-web: not core's, not
+    // this module's ticket. The only sign-in there is Doppio's own token.
     delete req.headers.authorization;
-    delete req.headers.cookie;
+    req.headers.cookie = `${AUTH_COOKIE}=${server.token}`;
+    servers.noteUse(server).catch(err => console.warn(`doppio: could not note the use of server ${server.id}: ${err.message}`));
 
-    // req.url here is relative to this router's own mount; doppio-web was
-    // told (via DOPPIO_BASE_URL, see doppioSlurm.js) to generate all its
-    // own links relative to the FULL incoming path (apiBasePath + mountPath
-    // + /sessions/:id/proxy/), so the outgoing request must use
-    // req.originalUrl, not req.url, to avoid every doppio-generated link
-    // silently pointing at the wrong path.
+    // req.url here is relative to this router's own mount; doppio-web was told
+    // (DOPPIO_BASE_URL) that it lives at the FULL path (apiBasePath +
+    // mountPath + /sessions/:id/proxy), so the outgoing request must use
+    // req.originalUrl, not req.url.
     const outgoing = new URL(req.originalUrl, 'http://internal');
     if (viaQuery) outgoing.searchParams.delete('ticket'); // ours; doppio-web's own parameters pass through
-    outgoing.searchParams.set('token', session.token);
+    outgoing.searchParams.delete('token'); // no token but ours reaches Doppio
     req.url = outgoing.pathname + outgoing.search;
 
-    const options = { target: `http://${session.host}:${session.port}`, changeOrigin: true };
+    const options = { target: `http://127.0.0.1:${port}`, changeOrigin: true };
     // Replies that show dates are rewritten on the way back; the rest stream through.
-    const prefix = `${cookiePathFor(coreApi, session.id)}/`;
+    const prefix = `${cookiePathFor(coreApi, server.id)}/`;
     req.doppioRewrite = outgoing.pathname.startsWith(prefix)
       ? doppioDates.rewriteFor(req.method, outgoing.pathname.slice(prefix.length))
       : null;
