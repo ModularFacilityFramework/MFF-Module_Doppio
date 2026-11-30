@@ -60,6 +60,9 @@ module.exports = function buildProxyRouter(coreApi, servers) {
     // Which pages may frame this one is core's header to set, not doppio-web's.
     delete proxyRes.headers['x-frame-options'];
     delete proxyRes.headers['content-security-policy'];
+    // So is which pages may keep a hold on it: core sends the strict opener
+    // policy but lets an upstream one replace it.
+    delete proxyRes.headers['cross-origin-opener-policy'];
     // core needs form posts to send a real Origin, which no-referrer prevents.
     if (/no-referrer(?!-)/i.test(proxyRes.headers['referrer-policy'] || '')) delete proxyRes.headers['referrer-policy'];
     // Set by the handler for the replies that show dates (services/doppioDates.js).
