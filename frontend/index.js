@@ -10,13 +10,15 @@
 // entirely) is only for content that genuinely can't live in Dashboard's
 // shared tab bar - not the case here, so this module doesn't use it.
 //
+// One registration only: the module's own tabs (Sessions, Doppio setup) are
+// inside its window, see components/Dashboard.js.
+//
 // `position` is this module's own default (lower sorts first; core's own
-// tabs publish 5/10/15, so 11/12 below land in that gap) - an admin can
+// tabs publish 5/10/15, so 11 below lands in that gap) - an admin can
 // override it per deployment without touching this code, via
 // MODULE_DOPPIO_DASHBOARD_POSITION in App_backend/.env; core applies that
 // itself, no config of our own needed for it.
 import Dashboard from './components/Dashboard';
-import SetupTab from './components/SetupTab';
 import manifest from '../module.manifest.json';
 
 export function register(coreApi) {
@@ -26,12 +28,5 @@ export function register(coreApi) {
     component: () => <Dashboard coreApi={coreApi} />,
     position: 11,
     sidebarEntry: true
-  });
-
-  coreApi.registerDashboardTab(manifest.id, {
-    key: `${manifest.id}-setup`,
-    label: 'Doppio setup',
-    component: () => <SetupTab coreApi={coreApi} />,
-    position: 12
   });
 }
