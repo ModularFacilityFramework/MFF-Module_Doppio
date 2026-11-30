@@ -30,6 +30,7 @@ const httpProxy = require('http-proxy');
 const { Readable } = require('stream');
 const manifest = require('../../module.manifest.json');
 const { createProxySignIn, mayUseSession, TICKET_IDLE_TTL_MS, COOKIE_NAME } = require('../services/proxySignIn');
+const doppioDates = require('../services/doppioDates');
 
 function cookiePathFor(coreApi, sessionId) {
   return `${coreApi.apiBasePath}${manifest.mountPath}/sessions/${sessionId}/proxy`;
@@ -48,12 +49,14 @@ module.exports = function buildProxyRouter(coreApi) {
   const proxy = httpProxy.createProxyServer({});
   const signIn = createProxySignIn(coreApi);
 
-  proxy.on('proxyRes', (proxyRes) => {
+  proxy.on('proxyRes', (proxyRes, req, res) => {
     // doppio-web's own cookie is never used (see the header comment), and
     // forwarding it would replace this module's ticket cookie.
     delete proxyRes.headers['set-cookie'];
     // core needs form posts to send a real Origin, which no-referrer prevents.
     if (/no-referrer(?!-)/i.test(proxyRes.headers['referrer-policy'] || '')) delete proxyRes.headers['referrer-policy'];
+    // Set by the handler for the replies that show dates (services/doppioDates.js).
+    if (req.doppioRewrite) doppioDates.sendRewritten(proxyRes, res, req.doppioRewrite);
   });
 
   // The proxy paths are signed in by this module's ticket (manifest
@@ -144,6 +147,15 @@ module.exports = function buildProxyRouter(coreApi) {
     req.url = outgoing.pathname + outgoing.search;
 
     const options = { target: `http://${session.host}:${session.port}`, changeOrigin: true };
+    // Replies that show dates are rewritten on the way back; the rest stream through.
+    const prefix = `${cookiePathFor(coreApi, session.id)}/`;
+    req.doppioRewrite = outgoing.pathname.startsWith(prefix)
+      ? doppioDates.rewriteFor(req.method, outgoing.pathname.slice(prefix.length))
+      : null;
+    if (req.doppioRewrite) {
+      doppioDates.prepareRequest(req.headers);
+      options.selfHandleResponse = true;
+    }
     const body = consumedJsonBody(req);
     if (body) {
       req.headers['content-length'] = String(body.length);
