@@ -1,7 +1,7 @@
 {
   "id": "doppio",
   "label": "Doppio",
-  "version": "0.1.61",
+  "version": "0.1.62",
   "tablePrefix": "doppio_",
   "mountPath": "/doppio",
   "backendEntry": "backend/index.js",
