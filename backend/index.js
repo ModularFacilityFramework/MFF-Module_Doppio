@@ -23,7 +23,8 @@ module.exports = function register(coreApi) {
 
   const router = express.Router();
   router.use(buildPageAccessRouter(moduleApi));
-  const servers = createDoppioServers(moduleApi);
+  // MODULE_DOPPIO_PATH in core's .env: where Doppio is installed on this server.
+  const servers = createDoppioServers(moduleApi, { folder: cfg.PATH });
   router.use(buildSettingsRouter(moduleApi, servers));
   router.use(buildServerRouter(moduleApi, servers));
   router.use(buildProxyRouter(moduleApi, servers));

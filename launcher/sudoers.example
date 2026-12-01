@@ -1,0 +1,13 @@
+# Installed by an administrator as /etc/sudoers.d/mff-doppio (root:root, 0440),
+# after checking it with: visudo -cf <file>
+#
+# It lets MFF's backend account (mff-service-account here) run one root-owned program, with no
+# arguments, as a member of the mff-doppio-users group - never as root.
+#
+# That program and the file naming the Doppio folder must be installed as:
+#   /usr/local/libexec/mff-doppio/               root:root 0755
+#   /usr/local/libexec/mff-doppio/doppio-launch  root:root 0755  (a copy of launcher/doppio-launch)
+#   /etc/mff-doppio/                             root:root 0755
+#   /etc/mff-doppio/folder                       root:root 0644  (one line: the Doppio folder)
+
+mff-service-account ALL=(%mff-doppio-users) NOPASSWD: /usr/local/libexec/mff-doppio/doppio-launch ""

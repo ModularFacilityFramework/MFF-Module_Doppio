@@ -13,9 +13,8 @@ CREATE TABLE IF NOT EXISTS doppio_page_access (
   PRIMARY KEY (page_key, role)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- The settings chosen in Doppio setup (how Doppio is started, where it is
--- installed, when an unused one stops), one row per setting; a missing row means
--- the default (services/doppioSettings.js).
+-- The settings chosen in Doppio setup (when an unused Doppio stops), one row per
+-- setting; a missing row means the default (services/doppioSettings.js).
 CREATE TABLE IF NOT EXISTS doppio_settings (
   setting_key VARCHAR(50) NOT NULL,
   setting_value VARCHAR(255) NOT NULL,
@@ -31,6 +30,9 @@ CREATE TABLE IF NOT EXISTS doppio_settings (
 CREATE TABLE IF NOT EXISTS doppio_servers (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   owner_id BIGINT NOT NULL,
+  -- The account on this server the Doppio runs as: the owner's MFF user name.
+  unix_user VARCHAR(64) NULL,
+  unix_uid BIGINT NULL,
   state ENUM('starting','running','stopped','failed') NOT NULL DEFAULT 'starting',
   work_dir VARCHAR(1024) NOT NULL,
   pid INT NULL,
@@ -38,6 +40,8 @@ CREATE TABLE IF NOT EXISTS doppio_servers (
   -- given the same pid.
   pid_start VARCHAR(32) NULL,
   port INT NULL,
+  -- The socket Doppio listens on, as /proc/net/tcp numbers it.
+  port_inode VARCHAR(32) NULL,
   token VARCHAR(255) NULL,
   proxy_ticket VARCHAR(64) NULL,
   proxy_ticket_expires_at DATETIME(3) NULL,

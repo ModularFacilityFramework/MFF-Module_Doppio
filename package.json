@@ -2,7 +2,7 @@
   "name": "mff-module-doppio",
   "version": "0.1.0",
   "private": true,
-  "description": "MFF-core feature module: runs CCP-EM's doppio-web per user and serves its web interface through MFF.",
+  "description": "MFF-core feature module: runs CCP-EM's doppio-web as each user's own account and serves its web interface through MFF.",
   "engines": {
     "node": ">=20.0.0"
   },

@@ -2,8 +2,8 @@
 // learns Doppio's token or port; once the server is running it asks
 // POST /sessions/:id/proxy-ticket (proxyRoutes.js) for an address to load.
 const express = require('express');
-const { blockReason } = require('../services/doppioServers');
 const { BLOCKED_MESSAGE, appsOriginOf } = require('../services/liveViewGate');
+const { OWN_USER_MESSAGE, actsForUser } = require('../services/ownUser');
 
 const serialize = row => (row ? {
   id: Number(row.id),
@@ -26,7 +26,7 @@ module.exports = function buildServerRouter(coreApi, servers) {
   async function startBlock(user) {
     if (!appsOriginOf(coreApi)) return BLOCKED_MESSAGE;
     if (user.viewAs) return 'Doppio cannot be started or stopped while viewing as another user';
-    return blockReason(user, await servers.loadSettings());
+    return servers.blockReason(user);
   }
 
   router.get('/server', coreApi.authenticateToken, async (req, res) => {
@@ -46,6 +46,7 @@ module.exports = function buildServerRouter(coreApi, servers) {
     // First: nothing is started that nobody can open.
     if (!appsOriginOf(coreApi)) return res.status(403).json({ error: BLOCKED_MESSAGE });
     if (req.user.viewAs) return res.status(403).json({ error: 'Doppio cannot be started while viewing as another user' });
+    if (actsForUser(req)) return res.status(403).json({ error: OWN_USER_MESSAGE });
     try {
       res.status(201).json({ server: serialize(await servers.start(req.user)) });
     } catch (err) {
@@ -56,6 +57,7 @@ module.exports = function buildServerRouter(coreApi, servers) {
   // Always possible for one's own server, whatever has been switched off since.
   router.post('/server/stop', coreApi.authenticateToken, async (req, res) => {
     if (req.user.viewAs) return res.status(403).json({ error: 'Doppio cannot be stopped while viewing as another user' });
+    if (actsForUser(req)) return res.status(403).json({ error: OWN_USER_MESSAGE });
     try {
       res.json({ server: serialize(await servers.stop(req.user.id, 'Stopped by you.')) });
     } catch (err) {

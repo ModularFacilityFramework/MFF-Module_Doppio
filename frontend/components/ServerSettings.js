@@ -1,6 +1,6 @@
-// Doppio setup: how Doppio is started on this server. Only developers see and
-// change the details; the server (backend/routes/settingsRoutes.js) decides and
-// checks every value. Unsaved edits are kept per user (CLAUDE.md, "Page state
+// Doppio setup: how Doppio is run here, and when an unused one stops. Only
+// developers see the server's details and change the setting; the server
+// (backend/routes/settingsRoutes.js) decides and checks every value. Unsaved edits are kept per user (CLAUDE.md, "Page state
 // persistence").
 import React, { useCallback, useEffect, useState } from 'react';
 import { usePageState } from '../pageState';
@@ -25,6 +25,7 @@ const rowStyle = { display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', ga
 const labelStyle = { width: '180px', fontSize: '13px' };
 const controlStyle = { width: '420px', maxWidth: '100%', padding: '5px 8px', fontSize: '13px', border: '1px solid #ced4da', borderRadius: '4px', boxSizing: 'border-box' };
 const noteStyle = { fontSize: '12px', color: '#666' };
+const textStyle = { fontSize: '13px', maxWidth: '760px' };
 const buttonStyle = { padding: '5px 10px', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', backgroundColor: '#007bff', marginRight: '8px' };
 const discardButtonStyle = { ...buttonStyle, backgroundColor: '#6c757d' };
 const savedChipStyle = { display: 'inline-block', padding: '2px 6px', borderRadius: '3px', fontSize: '11px', color: 'white', backgroundColor: '#28a745' };
@@ -56,14 +57,14 @@ function ServerSettings({ coreApi }) {
   if (loaded === undefined) return <div style={loadingStyle}>Loading...</div>;
   if (loaded === null) return <div style={errorStyle}>{error}</div>;
 
-  const { settings, canEdit, account, installProblem } = loaded;
-  if (!canEdit) {
-    return (
-      <p style={noteStyle}>
-        Starting Doppio is {settings.launcher === 'off' ? 'switched off' : 'switched on'}. Only developers can see and change how it is started.
-      </p>
-    );
-  }
+  const { settings, canEdit, server } = loaded;
+  const intro = (
+    <p style={textStyle}>
+      Doppio runs on the MFF server as your own account there, the one with the same name as your MFF user name. Everyone who is given the
+      Doppio module (Setup → Preferences → Modules → Access) can start their own.
+    </p>
+  );
+  if (!canEdit) return intro;
   const changes = changesIn(draft, settings);
   const values = { ...settings, ...changes };
 
@@ -90,19 +91,19 @@ function ServerSettings({ coreApi }) {
 
   return (
     <div>
+      {intro}
       <div style={rowStyle}>
-        <label style={labelStyle} htmlFor="doppio-launcher">Starting Doppio</label>
-        <select id="doppio-launcher" style={controlStyle} value={values.launcher} onChange={event => change('launcher', event.target.value)}>
-          <option value="off">Switched off</option>
-          <option value="local">On this server, as {account}</option>
-        </select>
+        <span style={labelStyle}>Doppio folder</span>
+        <span style={textStyle}>{server.folder || 'not set'}</span>
+        <span style={noteStyle}>Set on the server (MODULE_DOPPIO_PATH).</span>
       </div>
+      {server.folderProblem && <div style={errorStyle}>Doppio folder: {server.folderProblem}</div>}
       <div style={rowStyle}>
-        <label style={labelStyle} htmlFor="doppio-installDir">Doppio folder</label>
-        <input id="doppio-installDir" style={controlStyle} value={values.installDir} spellCheck={false} onChange={event => change('installDir', event.target.value)} />
-        <span style={noteStyle}>The full path of the folder that holds app/doppio-web. Only root or {account} may be able to change it.</span>
+        <span style={labelStyle}>Launcher on the server</span>
+        <span style={textStyle}>{server.launcherProblem ? 'not usable' : 'installed'}</span>
+        <span style={noteStyle}>The sudo rule that goes with it can only be checked by starting Doppio.</span>
       </div>
-      {!changes && installProblem && <div style={errorStyle}>Doppio folder: {installProblem}</div>}
+      {server.launcherProblem && <div style={errorStyle}>Launcher: {server.launcherProblem}</div>}
       <div style={rowStyle}>
         <label style={labelStyle} htmlFor="doppio-idle">Stop an unused Doppio</label>
         <select id="doppio-idle" style={controlStyle} value={values.idleStopHours} onChange={event => change('idleStopHours', event.target.value)}>
@@ -110,7 +111,6 @@ function ServerSettings({ coreApi }) {
         </select>
         <span style={noteStyle}>Not while a job Doppio started on this server is still running.</span>
       </div>
-      <p style={noteStyle}>Switching Doppio off stops every running Doppio. Jobs already started keep running.</p>
       <p style={noteStyle}>
         A restart of MFF&apos;s server, including one after a module update, can end Doppio and the jobs it is running on this server itself.
         Jobs sent to a cluster queue are not affected.

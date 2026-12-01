@@ -32,6 +32,7 @@ const { createProxySignIn, TICKET_IDLE_TTL_MS, COOKIE_NAME } = require('../servi
 const { AUTH_COOKIE } = require('../services/doppioServers');
 const doppioDates = require('../services/doppioDates');
 const doppioSandbox = require('../services/doppioSandbox');
+const { OWN_USER_MESSAGE, actsForUser } = require('../services/ownUser');
 const { BLOCKED_MESSAGE, appsOriginOf, allowedFromThere, isForwardablePath } = require('../services/liveViewGate');
 
 function cookiePathFor(coreApi, serverId) {
@@ -108,13 +109,14 @@ module.exports = function buildProxyRouter(coreApi, servers) {
     if (!origin) return res.status(403).json({ error: BLOCKED_MESSAGE });
     // "view as" is read-only; a ticket would let it work inside Doppio.
     if (req.user.viewAs) return res.status(403).json({ error: 'Doppio cannot be opened while viewing as another user' });
+    if (actsForUser(req)) return res.status(403).json({ error: OWN_USER_MESSAGE });
     try {
       const server = /^\d+$/.test(req.params.id) ? await servers.getRow(req.params.id) : null;
       if (!server) return res.status(404).json({ error: 'Unknown Doppio server' });
       if (Number(server.owner_id) !== Number(req.user.id)) return res.status(403).json({ error: 'Not your Doppio' });
       if (server.state !== 'running') return res.status(409).json({ error: 'Doppio is not running' });
       servers.forgetOwners();
-      if (!(await servers.ownerMayUse(req.user.id))) return res.status(403).json({ error: 'Doppio may no longer be started for your account' });
+      if (!(await servers.ownerMayUse(server))) return res.status(403).json({ error: 'Doppio may no longer be run for your account' });
 
       const ticket = crypto.randomBytes(24).toString('hex');
       const expiresAt = new Date(Date.now() + TICKET_IDLE_TTL_MS);

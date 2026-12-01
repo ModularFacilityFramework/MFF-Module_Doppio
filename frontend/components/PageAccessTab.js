@@ -81,6 +81,9 @@ function PageAccessTab({ coreApi }) {
 
   return (
     <div>
+      <p style={hintStyle}>
+        Who can use and start Doppio is set in Setup → Preferences → Modules → Access.
+      </p>
       {!canManageUsers && <p style={hintStyle}>Read-only - only staff-level users in this module can change page access.</p>}
       <div style={wrapperStyle}>
         <table style={tableStyle}>
