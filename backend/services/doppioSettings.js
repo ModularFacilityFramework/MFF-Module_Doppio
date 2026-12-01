@@ -1,16 +1,12 @@
-// How Doppio is started on this server, chosen in the app (Doppio setup) and
-// kept in doppio_settings. Only a developer may change these: they decide which
-// program the backend's own account runs. Each value is checked when saved and
-// again when read back.
+// What can be chosen in Doppio setup, kept in doppio_settings. How Doppio is run
+// is not chosen here: the Doppio folder is part of the server's own set-up
+// (MODULE_DOPPIO_PATH), and each user's Doppio runs as that user's account.
+// Each value is checked when saved and again when read back.
 const EDITOR_ROLES = ['developer'];
 
-const LAUNCHERS = ['off', 'local'];
 const IDLE_STOP_HOURS = ['0', '1', '4', '12', '24', '72'];
 
 const FIELDS = {
-  launcher: { label: 'Starting Doppio', value: 'off', ok: v => LAUNCHERS.includes(v), expects: 'off or local' },
-  // The folder that holds app/doppio-web; services/doppioInstall.js checks it.
-  installDir: { label: 'Doppio folder', value: '', ok: v => v === '' || (v.length <= 500 && v.startsWith('/') && !v.includes('\0')), expects: 'the full path of the Doppio folder' },
   // '0' never stops an unused Doppio.
   idleStopHours: { label: 'Stop when unused', value: '12', ok: v => IDLE_STOP_HOURS.includes(v), expects: 'one of the offered times' }
 };

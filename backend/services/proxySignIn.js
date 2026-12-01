@@ -54,7 +54,7 @@ function createProxySignIn(coreApi, servers) {
     if (!viaQuery && !sameTicket(server.proxy_ticket, fromCookie)) return null;
     const expiresAt = server.proxy_ticket_expires_at ? new Date(server.proxy_ticket_expires_at).getTime() : 0;
     if (expiresAt < Date.now()) return null;
-    if (!(await servers.ownerMayUse(server.owner_id))) return null;
+    if (!(await servers.ownerMayUse(server))) return null;
 
     if (Date.now() + TICKET_IDLE_TTL_MS - expiresAt > SLIDE_STEP_MS) {
       const conn = await coreApi.pool.getConnection();
