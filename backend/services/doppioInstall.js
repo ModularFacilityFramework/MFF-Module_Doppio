@@ -1,6 +1,6 @@
 // Checks the Doppio folder the server is set up with (MODULE_DOPPIO_PATH), so
-// that a mistake is shown in Doppio setup. The launcher makes its own check,
-// against the folder root allows, before it runs anything.
+// that a mistake is told to whoever wants to start Doppio. The launcher makes its
+// own check, against the folder root allows, before it runs anything.
 const fs = require('fs');
 const path = require('path');
 

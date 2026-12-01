@@ -6,7 +6,7 @@
 // of their own, coreApi.appsOrigin. A core without that feature leaves it
 // undefined; one that has it but is not set up gives null. The manifest marks
 // the proxy route "origin": "apps", so that such a core serves it there only.
-const BLOCKED_MESSAGE = 'Launching and opening Doppio are switched off on this server. '
+const BLOCKED_MESSAGE = 'Doppio cannot be started or opened on this server yet. '
   + 'Doppio\'s pages would run on MFF\'s own web address, where their scripts could read your MFF sign-in. '
   + 'A separate web address for Doppio must be set up in MFF first.';
 

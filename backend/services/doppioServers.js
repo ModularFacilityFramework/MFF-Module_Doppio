@@ -26,7 +26,7 @@ const OWNER_CACHE_MS = 30 * 1000;
 const USE_STEP_MS = 60 * 1000;
 const ACTIVE = ['starting', 'running'];
 
-const OFF_MESSAGE = 'Doppio is not set up on this server: MODULE_DOPPIO_PATH is not set.';
+const NOT_SET_UP_MESSAGE = 'Doppio is not set up on this server: MODULE_DOPPIO_PATH is not set.';
 const ROOT_MESSAGE = 'Doppio is not started by an MFF that runs as root.';
 const LOG_HINT = 'Its log is under .mff-doppio in your home folder on the server.';
 
@@ -62,23 +62,13 @@ function createDoppioServers(coreApi, options = {}) {
   const latestFor = async ownerId => (await query('SELECT * FROM doppio_servers WHERE owner_id = ? ORDER BY id DESC LIMIT 1', [Number(ownerId)]))[0] || null;
   const activeRows = () => query("SELECT * FROM doppio_servers WHERE state IN ('starting', 'running') ORDER BY id");
 
-  // What the server itself is missing, for Doppio setup.
-  async function serverProblems() {
-    const install = folder ? await checkInstall(folder) : null;
-    return {
-      folder,
-      folderProblem: !folder ? 'MODULE_DOPPIO_PATH is not set' : (install.ok ? null : install.error),
-      launcherProblem: doppioLauncher.installProblem()
-    };
-  }
-
   // Why no Doppio can be started for this user now, or null.
   async function blockReason(user) {
     if (process.getuid() === 0) return ROOT_MESSAGE;
-    const problems = await serverProblems();
-    if (!folder) return OFF_MESSAGE;
-    if (problems.folderProblem) return `Doppio cannot be started on this server: ${problems.folderProblem}.`;
-    if (problems.launcherProblem) return `Doppio cannot be started on this server: ${problems.launcherProblem}.`;
+    if (!folder) return NOT_SET_UP_MESSAGE;
+    const install = await checkInstall(folder);
+    const problem = install.ok ? doppioLauncher.installProblem() : install.error;
+    if (problem) return `Doppio cannot be started on this server: ${problem}.`;
     if (!(await doppioLauncher.unixAccount(user.username))) {
       return `Doppio runs as your own account on the server, and there is no account named "${user.username}" on it.`;
     }
@@ -273,7 +263,7 @@ function createDoppioServers(coreApi, options = {}) {
     return timer;
   }
 
-  return { loadSettings, serverProblems, blockReason, getRow, current, start, stop, sweep, startSweeping, ownerMayUse, forgetOwners, forwardPort, noteUse };
+  return { loadSettings, blockReason, getRow, current, start, stop, sweep, startSweeping, ownerMayUse, forgetOwners, forwardPort, noteUse };
 }
 
-module.exports = { createDoppioServers, AUTH_COOKIE, OFF_MESSAGE, ROOT_MESSAGE };
+module.exports = { createDoppioServers, AUTH_COOKIE, NOT_SET_UP_MESSAGE, ROOT_MESSAGE };

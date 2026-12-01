@@ -1,12 +1,12 @@
-// Doppio setup. Only developers see how the server is set up for Doppio and
-// change the one setting there is.
+// Doppio setup has one setting, when an unused Doppio stops. Only developers see
+// and change it.
 const express = require('express');
 const doppioSettings = require('../services/doppioSettings');
 
 const mayEdit = user => !user.viewAs
   && (user.roles || []).some(role => doppioSettings.EDITOR_ROLES.includes(String(role).toLowerCase()));
 
-module.exports = function buildSettingsRouter(coreApi, servers) {
+module.exports = function buildSettingsRouter(coreApi) {
   const router = express.Router();
 
   async function withConnection(work) {
@@ -22,7 +22,7 @@ module.exports = function buildSettingsRouter(coreApi, servers) {
     try {
       if (!mayEdit(req.user)) return res.json({ settings: {}, canEdit: false });
       const settings = await withConnection(doppioSettings.loadSettings);
-      res.json({ settings, canEdit: true, server: await servers.serverProblems() });
+      res.json({ settings, canEdit: true });
     } catch (err) {
       res.status(500).json({ error: 'Failed to fetch the settings', message: err.message });
     }
