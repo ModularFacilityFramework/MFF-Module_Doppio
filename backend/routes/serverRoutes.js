@@ -54,7 +54,7 @@ module.exports = function buildServerRouter(coreApi, servers) {
     }
   });
 
-  // Always possible for one's own server, whatever has been switched off since.
+  // Always possible for one's own server, even when none could be started now.
   router.post('/server/stop', coreApi.authenticateToken, async (req, res) => {
     if (req.user.viewAs) return res.status(403).json({ error: 'Doppio cannot be stopped while viewing as another user' });
     if (actsForUser(req)) return res.status(403).json({ error: OWN_USER_MESSAGE });

@@ -1,7 +1,7 @@
-// Doppio setup: how Doppio is run here, and when an unused one stops. Only
-// developers see the server's details and change the setting; the server
-// (backend/routes/settingsRoutes.js) decides and checks every value. Unsaved edits are kept per user (CLAUDE.md, "Page state
-// persistence").
+// Doppio setup: who Doppio runs as, and the one setting, when an unused Doppio
+// stops. Only developers see and change it; the server
+// (backend/routes/settingsRoutes.js) decides and checks the value. An unsaved
+// edit is kept per user (CLAUDE.md, "Page state persistence").
 import React, { useCallback, useEffect, useState } from 'react';
 import { usePageState } from '../pageState';
 
@@ -57,7 +57,7 @@ function ServerSettings({ coreApi }) {
   if (loaded === undefined) return <div style={loadingStyle}>Loading...</div>;
   if (loaded === null) return <div style={errorStyle}>{error}</div>;
 
-  const { settings, canEdit, server } = loaded;
+  const { settings, canEdit } = loaded;
   const intro = (
     <p style={textStyle}>
       Doppio runs on the MFF server as your own account there, the one with the same name as your MFF user name. Everyone who is given the
@@ -92,18 +92,6 @@ function ServerSettings({ coreApi }) {
   return (
     <div>
       {intro}
-      <div style={rowStyle}>
-        <span style={labelStyle}>Doppio folder</span>
-        <span style={textStyle}>{server.folder || 'not set'}</span>
-        <span style={noteStyle}>Set on the server (MODULE_DOPPIO_PATH).</span>
-      </div>
-      {server.folderProblem && <div style={errorStyle}>Doppio folder: {server.folderProblem}</div>}
-      <div style={rowStyle}>
-        <span style={labelStyle}>Launcher on the server</span>
-        <span style={textStyle}>{server.launcherProblem ? 'not usable' : 'installed'}</span>
-        <span style={noteStyle}>The sudo rule that goes with it can only be checked by starting Doppio.</span>
-      </div>
-      {server.launcherProblem && <div style={errorStyle}>Launcher: {server.launcherProblem}</div>}
       <div style={rowStyle}>
         <label style={labelStyle} htmlFor="doppio-idle">Stop an unused Doppio</label>
         <select id="doppio-idle" style={controlStyle} value={values.idleStopHours} onChange={event => change('idleStopHours', event.target.value)}>
