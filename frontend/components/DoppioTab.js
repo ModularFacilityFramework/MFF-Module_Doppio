@@ -5,6 +5,7 @@
 // says so and nothing is started.
 import React, { useCallback, useEffect, useState } from 'react';
 import { formatDateTime } from '../formatDate';
+import { useHoldReload } from '../holdReload';
 
 const STARTING_POLL_MS = 3000;
 const RUNNING_POLL_MS = 15000;
@@ -35,6 +36,8 @@ const NOT_SEPARATE = 'Doppio was not given a web address of its own, so it is no
 // allow-same-origin means Doppio's own address (it keeps its cookie there);
 // without allow-top-navigation it cannot take the MFF page elsewhere.
 const FRAME_SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals';
+// MFF cannot see into the frame, so it cannot tell whether Doppio holds unsaved work.
+const HOLD_REASON = 'Doppio is open on this page. Reloading loads it again, and anything not saved in Doppio is lost.';
 
 const STATE_TEXT = { starting: 'Doppio is starting...', running: 'Doppio is running.', stopped: 'Doppio is stopped.', failed: 'Doppio did not start.' };
 
@@ -79,6 +82,10 @@ function DoppioTab({ coreApi }) {
     return () => { live = false; };
   }, [api, runningId, canOpen, reload]);
 
+  // True exactly while Doppio's frame is on the page.
+  const shown = !!ticket && ticket.id === runningId;
+  useHoldReload(coreApi, shown, HOLD_REASON);
+
   function act(action, label) {
     setBusy(label);
     setError('');
@@ -119,7 +126,7 @@ function DoppioTab({ coreApi }) {
             {busy === 'stop' ? 'Stopping...' : 'Stop Doppio'}
           </button>
         )}
-        {ticket && ticket.id === runningId && (
+        {shown && (
           <>
             <button type="button" style={secondButtonStyle} onClick={() => { setError(''); setReload(count => count + 1); }}>Reload Doppio</button>
             <a href={ticket.url} target="_blank" rel="noopener noreferrer">Open Doppio in a new tab</a>
@@ -132,7 +139,7 @@ function DoppioTab({ coreApi }) {
           Updating or restarting MFF can end Doppio and the jobs it is running on this server itself. Jobs sent to a cluster queue are not affected.
         </p>
       )}
-      {ticket && ticket.id === runningId && (
+      {shown && (
         <iframe key={ticket.url} src={ticket.url} title="Doppio" sandbox={FRAME_SANDBOX} style={frameStyle} />
       )}
     </div>
