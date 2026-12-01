@@ -127,6 +127,11 @@ function DoppioTab({ coreApi }) {
         )}
       </div>
       {!active && server && server.message && <div style={state === 'failed' ? errorStyle : noteStyle}>{server.message}</div>}
+      {active && (
+        <p style={noteStyle}>
+          Updating or restarting MFF can end Doppio and the jobs it is running on this server itself. Jobs sent to a cluster queue are not affected.
+        </p>
+      )}
       {ticket && ticket.id === runningId && (
         <iframe key={ticket.url} src={ticket.url} title="Doppio" sandbox={FRAME_SANDBOX} style={frameStyle} />
       )}
