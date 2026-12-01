@@ -12,13 +12,8 @@
 //
 // One registration only: the module's own tabs (Doppio, Doppio setup) are
 // inside its window, see components/Dashboard.js - Doppio setup is not an entry
-// in core's own menu.
-//
-// `position` is this module's own default (lower sorts first; core's own
-// tabs publish 5/10/15, so 11 below lands in that gap) - an admin can
-// override it per deployment without touching this code, via
-// MODULE_DOPPIO_DASHBOARD_POSITION in App_backend/.env; core applies that
-// itself, no config of our own needed for it.
+// in core's own menu. Core no longer uses `position` (the order of its
+// Dashboard tabs is not a module's to set).
 import Dashboard from './components/Dashboard';
 import manifest from '../module.manifest.json';
 

@@ -56,6 +56,11 @@ module.exports = function buildProxyRouter(coreApi, servers) {
     // doppio-web's own cookie is never used (see the header comment), and
     // forwarding it would replace this module's ticket cookie.
     delete proxyRes.headers['set-cookie'];
+    // doppio-web builds some redirects from the address it was reached at,
+    // 127.0.0.1, which in the browser would be the user's own computer.
+    if (proxyRes.headers.location) {
+      proxyRes.headers.location = proxyRes.headers.location.replace(/^https?:\/\/127\.0\.0\.1(:\d+)?\/+/i, '/');
+    }
     // doppio-web lets some local web addresses read its replies from elsewhere.
     // Its page here only ever calls its own address, so none of that goes on.
     Object.keys(proxyRes.headers).filter(name => name.startsWith('access-control-')).forEach(name => delete proxyRes.headers[name]);

@@ -111,6 +111,10 @@ function ServerSettings({ coreApi }) {
         <span style={noteStyle}>Not while a job Doppio started on this server is still running.</span>
       </div>
       <p style={noteStyle}>Switching Doppio off stops every running Doppio. Jobs already started keep running.</p>
+      <p style={noteStyle}>
+        A restart of MFF&apos;s server, including one after a module update, can end Doppio and the jobs it is running on this server itself.
+        Jobs sent to a cluster queue are not affected.
+      </p>
       {error && <div style={errorStyle}>{error}</div>}
       <div>
         <button type="button" style={buttonStyle} onClick={save} disabled={saving || !changes}>{saving ? 'Saving...' : 'Save'}</button>

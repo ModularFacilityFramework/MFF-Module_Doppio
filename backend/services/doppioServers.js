@@ -225,8 +225,9 @@ function createDoppioServers(coreApi, options = {}) {
       child = childProcess.spawn('/bin/bash', ['-lc', LAUNCH_SCRIPT, program, '--no-browser', '--host', '127.0.0.1', '--port', '0'], {
         cwd: os.homedir(),
         env: buildEnv({ dirs, token, basePath: basePathFor(coreApi, row.id) }),
-        // Its own process group: it is stopped as one, and a backend restart
-        // does not end it.
+        // Its own process group, so that it is stopped as one. A service
+        // manager may still end it with the backend (systemd's default,
+        // KillMode=control-group, ends everything the service started).
         detached: true,
         stdio: ['ignore', log.fd, log.fd]
       });
