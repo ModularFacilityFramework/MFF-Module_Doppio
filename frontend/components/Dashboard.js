@@ -7,6 +7,7 @@ import React from 'react';
 import DoppioTab from './DoppioTab';
 import SetupTab from './SetupTab';
 import { usePageState } from '../pageState';
+import { color } from '../theme';
 
 const TABS = [
   { key: 'sessions', label: 'Doppio', Component: DoppioTab },
@@ -14,9 +15,9 @@ const TABS = [
 ];
 const isTabKey = value => TABS.some(tab => tab.key === value);
 
-const tabBarStyle = { display: 'flex', borderBottom: '1px solid #dee2e6', marginBottom: '20px', backgroundColor: '#f8f9fa' };
-const tabStyle = { padding: '10px 20px', cursor: 'pointer', fontSize: '14px', backgroundColor: 'transparent', border: 'none' };
-const activeTabStyle = { ...tabStyle, backgroundColor: '#ffffff', border: '1px solid #dee2e6', borderBottom: '2px solid #007bff', fontWeight: 'bold' };
+const tabBarStyle = { display: 'flex', borderBottom: `1px solid ${color.line}`, marginBottom: '8px', backgroundColor: color.surfaceAlt };
+const tabStyle = { padding: '6px 16px', cursor: 'pointer', fontSize: '14px', color: color.ink, backgroundColor: 'transparent', border: 'none' };
+const activeTabStyle = { ...tabStyle, backgroundColor: color.surface, border: `1px solid ${color.line}`, borderBottom: `2px solid ${color.brand}`, fontWeight: 'bold' };
 
 function Dashboard({ coreApi }) {
   // The chosen tab, kept per user; an unknown saved value falls back to Doppio.
