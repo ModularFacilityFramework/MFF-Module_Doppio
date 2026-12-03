@@ -6,23 +6,23 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { formatDateTime } from '../formatDate';
 import { useHoldReload } from '../holdReload';
+import { color } from '../theme';
 
 const STARTING_POLL_MS = 3000;
 const RUNNING_POLL_MS = 15000;
 const errorText = err => (err.response && err.response.data && err.response.data.error) || err.message;
 const isActive = server => !!server && (server.state === 'starting' || server.state === 'running');
 
-const wrapStyle = { padding: '0 0 20px' };
-const loadingStyle = { textAlign: 'center', padding: '20px' };
-const errorStyle = { color: 'red', backgroundColor: '#ffeeee', borderRadius: '4px', padding: '10px 12px', margin: '10px 0', fontSize: '13px' };
-const warningStyle = { fontSize: '13px', color: '#856404', backgroundColor: '#fff3cd', border: '1px solid #ffc107', borderRadius: '4px', padding: '8px 12px', margin: '0 0 12px' };
-const barStyle = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 14px', marginBottom: '12px', fontSize: '13px' };
-const noteStyle = { fontSize: '12px', color: '#666' };
-const buttonStyle = { padding: '6px 14px', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', backgroundColor: '#007bff' };
-const stopButtonStyle = { ...buttonStyle, backgroundColor: '#dc3545' };
-const secondButtonStyle = { ...buttonStyle, backgroundColor: '#6c757d' };
+const loadingStyle = { textAlign: 'center', padding: '8px' };
+const errorStyle = { color: color.danger, backgroundColor: color.surfaceAlt, border: `1px solid ${color.danger}`, borderRadius: '4px', padding: '8px 12px', margin: '0 0 8px', fontSize: '13px' };
+const warningStyle = { fontSize: '13px', color: color.ink, backgroundColor: color.surfaceAlt, border: `1px solid ${color.statusWarn}`, borderRadius: '4px', padding: '8px 12px', margin: '0 0 8px' };
+const barStyle = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 14px', marginBottom: '8px', fontSize: '13px' };
+const noteStyle = { fontSize: '12px', color: color.inkMuted };
+const buttonStyle = { padding: '6px 14px', color: color.surface, border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', backgroundColor: color.brand };
+const stopButtonStyle = { ...buttonStyle, backgroundColor: color.danger };
+const secondButtonStyle = { ...buttonStyle, backgroundColor: color.inkMuted };
 const disabledStyle = { opacity: 0.5, cursor: 'default' };
-const frameStyle = { width: '100%', height: '80vh', border: '1px solid #dee2e6', borderRadius: '4px', backgroundColor: '#ffffff' };
+const frameStyle = { width: '100%', height: '80vh', border: `1px solid ${color.line}`, borderRadius: '4px', backgroundColor: color.surface };
 
 // Doppio's scripts must never run on MFF's own web address.
 export function isSeparateAddress(url) {
@@ -108,7 +108,7 @@ function DoppioTab({ coreApi }) {
   const endedAt = !active && server ? formatDateTime(server.endedAt) : '';
 
   return (
-    <div style={wrapStyle}>
+    <div>
       {error && <div style={errorStyle}>{error}</div>}
       {!active && blocked && <div style={warningStyle} role="alert">{blocked}</div>}
       {active && !canOpen && <div style={warningStyle} role="alert">{info.liveView.reason}</div>}

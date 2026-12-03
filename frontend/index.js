@@ -23,6 +23,9 @@ export function register(coreApi) {
     label: manifest.label,
     component: () => <Dashboard coreApi={coreApi} />,
     position: 11,
-    sidebarEntry: true
+    sidebarEntry: true,
+    // core >= 0.1.275: the menu symbol, and the page can go into Focus mode (an older core ignores both)
+    icon: 'Dp',
+    focus: true
   });
 }

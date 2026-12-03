@@ -2,22 +2,23 @@ import React, { useEffect, useState } from 'react';
 import { usePageState } from '../pageState';
 import { useSortedTable, getSortHeader } from '../tableSort';
 import { sanitizeDraft } from '../accessDraft';
+import { color } from '../theme';
 
-const wrapperStyle = { border: '1px solid #ddd', borderRadius: '4px', overflow: 'auto' };
+const wrapperStyle = { border: `1px solid ${color.line}`, borderRadius: '4px', overflow: 'auto' };
 const tableStyle = { width: '100%', borderCollapse: 'collapse' };
-const theadStyle = { backgroundColor: '#f8f9fa' };
-const thStyle = { padding: '12px', textAlign: 'left', borderBottom: '1px solid #ddd', fontSize: '13px' };
-const tdStyle = { padding: '12px', textAlign: 'left', borderBottom: '1px solid #eee', fontSize: '13px' };
-const loadingStyle = { textAlign: 'center', padding: '20px' };
-const errorStyle = { textAlign: 'center', padding: '20px', color: 'red', backgroundColor: '#ffeeee', borderRadius: '4px', margin: '10px 0' };
-const hintStyle = { fontSize: '12px', color: '#856404', backgroundColor: '#fff3cd', border: '1px solid #ffc107', borderRadius: '4px', padding: '8px 12px', display: 'inline-block', marginBottom: '12px' };
-const saveButtonStyle = { padding: '5px 10px', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', backgroundColor: '#007bff', marginTop: '12px' };
-const savedChipStyle = { display: 'inline-block', padding: '2px 6px', margin: '0 0 0 10px', borderRadius: '3px', fontSize: '11px', color: 'white', backgroundColor: '#28a745' };
+const theadStyle = { backgroundColor: color.surfaceAlt };
+const thStyle = { padding: '6px 12px', textAlign: 'left', borderBottom: `1px solid ${color.line}`, fontSize: '13px' };
+const tdStyle = { padding: '4px 12px', textAlign: 'left', borderBottom: `1px solid ${color.line}`, fontSize: '13px' };
+const loadingStyle = { textAlign: 'center', padding: '8px' };
+const errorStyle = { textAlign: 'center', padding: '8px', color: color.danger, backgroundColor: color.surfaceAlt, border: `1px solid ${color.danger}`, borderRadius: '4px', margin: '8px 0' };
+const hintStyle = { fontSize: '12px', color: color.ink, backgroundColor: color.surfaceAlt, border: `1px solid ${color.statusWarn}`, borderRadius: '4px', padding: '8px 12px', display: 'inline-block', marginBottom: '8px' };
+const saveButtonStyle = { padding: '5px 10px', color: color.surface, border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', backgroundColor: color.brand, marginTop: '8px' };
+const savedChipStyle = { display: 'inline-block', padding: '2px 6px', margin: '0 0 0 10px', borderRadius: '3px', fontSize: '11px', color: color.surface, backgroundColor: color.statusOk };
 
 const DRAFT_KEY = 'doppio.pageAccess.draft';
 const isDraft = value => value == null || (typeof value === 'object' && !Array.isArray(value));
 
-const draftChipStyle = { display: 'inline-block', padding: '2px 6px', margin: '0 0 0 10px', borderRadius: '3px', fontSize: '11px', color: '#856404', backgroundColor: '#fff3cd', border: '1px solid #ffc107' };
+const draftChipStyle = { display: 'inline-block', padding: '2px 6px', margin: '0 0 0 10px', borderRadius: '3px', fontSize: '11px', color: color.ink, backgroundColor: color.surfaceAlt, border: `1px solid ${color.statusWarn}` };
 
 function PageAccessTab({ coreApi }) {
   const { api, useAuth, useRoles } = coreApi;

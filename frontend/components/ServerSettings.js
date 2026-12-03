@@ -4,6 +4,7 @@
 // edit is kept per user (CLAUDE.md, "Page state persistence").
 import React, { useCallback, useEffect, useState } from 'react';
 import { usePageState } from '../pageState';
+import { color } from '../theme';
 
 const DRAFT_KEY = 'doppio.settings.draft';
 const isDraft = value => value == null || (typeof value === 'object' && !Array.isArray(value));
@@ -18,18 +19,18 @@ const IDLE_CHOICES = [
   ['72', 'After 72 hours without use']
 ];
 
-const loadingStyle = { textAlign: 'center', padding: '20px' };
-const errorStyle = { color: 'red', backgroundColor: '#ffeeee', borderRadius: '4px', padding: '8px 12px', margin: '10px 0', fontSize: '13px' };
-const hintStyle = { fontSize: '12px', color: '#856404', backgroundColor: '#fff3cd', border: '1px solid #ffc107', borderRadius: '4px', padding: '8px 12px', margin: '0 0 12px' };
-const rowStyle = { display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '4px 12px', marginBottom: '10px' };
+const loadingStyle = { textAlign: 'center', padding: '8px' };
+const errorStyle = { color: color.danger, backgroundColor: color.surfaceAlt, border: `1px solid ${color.danger}`, borderRadius: '4px', padding: '8px 12px', margin: '8px 0', fontSize: '13px' };
+const hintStyle = { fontSize: '12px', color: color.ink, backgroundColor: color.surfaceAlt, border: `1px solid ${color.statusWarn}`, borderRadius: '4px', padding: '8px 12px', margin: '0 0 8px' };
+const rowStyle = { display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '4px 12px', marginBottom: '8px' };
 const labelStyle = { width: '180px', fontSize: '13px' };
-const controlStyle = { width: '420px', maxWidth: '100%', padding: '5px 8px', fontSize: '13px', border: '1px solid #ced4da', borderRadius: '4px', boxSizing: 'border-box' };
-const noteStyle = { fontSize: '12px', color: '#666' };
+const controlStyle = { width: '420px', maxWidth: '100%', padding: '5px 8px', fontSize: '13px', color: color.ink, backgroundColor: color.surface, border: `1px solid ${color.line}`, borderRadius: '4px', boxSizing: 'border-box' };
+const noteStyle = { fontSize: '12px', color: color.inkMuted };
 const textStyle = { fontSize: '13px', maxWidth: '760px' };
-const buttonStyle = { padding: '5px 10px', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', backgroundColor: '#007bff', marginRight: '8px' };
-const discardButtonStyle = { ...buttonStyle, backgroundColor: '#6c757d' };
-const savedChipStyle = { display: 'inline-block', padding: '2px 6px', borderRadius: '3px', fontSize: '11px', color: 'white', backgroundColor: '#28a745' };
-const draftChipStyle = { display: 'inline-block', padding: '2px 6px', borderRadius: '3px', fontSize: '11px', color: '#856404', backgroundColor: '#fff3cd', border: '1px solid #ffc107' };
+const buttonStyle = { padding: '5px 10px', color: color.surface, border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', backgroundColor: color.brand, marginRight: '8px' };
+const discardButtonStyle = { ...buttonStyle, backgroundColor: color.inkMuted };
+const savedChipStyle = { display: 'inline-block', padding: '2px 6px', borderRadius: '3px', fontSize: '11px', color: color.surface, backgroundColor: color.statusOk };
+const draftChipStyle = { display: 'inline-block', padding: '2px 6px', borderRadius: '3px', fontSize: '11px', color: color.ink, backgroundColor: color.surfaceAlt, border: `1px solid ${color.statusWarn}` };
 
 // The saved draft reduced to fields that exist and differ from the saved
 // settings; null when nothing is left.

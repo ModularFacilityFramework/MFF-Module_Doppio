@@ -4,8 +4,8 @@ import React from 'react';
 import ServerSettings from './ServerSettings';
 import PageAccessTab from './PageAccessTab';
 
-const headingStyle = { fontSize: '16px', margin: '0 0 10px' };
-const sectionStyle = { marginBottom: '28px' };
+const headingStyle = { fontSize: '14px', margin: '0 0 8px' };
+const sectionStyle = { marginBottom: '16px' };
 
 function SetupTab({ coreApi }) {
   return (
