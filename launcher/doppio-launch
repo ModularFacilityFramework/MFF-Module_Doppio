@@ -48,9 +48,11 @@ LINK_FILE = 'allow'
 AUTH_COOKIE = 'doppio_auth'
 # Accounts below this are the system's own.
 MIN_UID = 1000
-# Nobody but the account itself may have Doppio run as an administrator.
+# Nobody but the account itself may have Doppio run as an administrator. The
+# names are compared as plain_name() leaves them, so that one domain group is
+# found however the server spells it.
 ADMIN_GROUPS = {'root', 'sudo', 'wheel', 'admin', 'adm', 'disk', 'docker', 'lxd', 'libvirt', 'shadow',
-                'domain admins', 'enterprise admins', 'schema admins'}
+                'domainadmins', 'enterpriseadmins', 'schemaadmins'}
 BASE_PATH = re.compile(r'(/[A-Za-z0-9_-]+)*/doppio/sessions/[0-9]{1,18}/proxy')
 TOKEN = re.compile(r'[0-9a-f]{64}')
 KEPT_RUNS = 5
@@ -102,6 +104,13 @@ def group_names(account):
     return names
 
 
+def plain_name(group):
+    """A group name without a domain ("DOM\\name", "name@realm"), spaces,
+    underscores, hyphens or capitals."""
+    name = group.rsplit('\\', 1)[-1].split('@', 1)[0]
+    return re.sub(r'[\s_-]', '', name).lower()
+
+
 def this_account(request):
     uid = os.getuid()
     if uid != os.geteuid():
@@ -112,7 +121,7 @@ def this_account(request):
     if field(request, 'user') != account.pw_name:
         raise Refused('the user name does not match the account "%s" exactly' % account.pw_name)
     if through_sudo() and caller_uid() != uid:
-        if any(name.lower() in ADMIN_GROUPS for name in group_names(account)):
+        if any(plain_name(name) in ADMIN_GROUPS for name in group_names(account)):
             raise Refused('Doppio is not run as "%s" for MFF: it is an administrator account' % account.pw_name)
     home = for_tests('MFF_DOPPIO_TEST_HOME', account.pw_dir)
     try:
