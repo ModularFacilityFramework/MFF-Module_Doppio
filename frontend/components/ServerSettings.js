@@ -5,6 +5,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { usePageState } from '../pageState';
 import { color } from '../theme';
+import { getHelp } from '../help';
 
 const DRAFT_KEY = 'doppio.settings.draft';
 const isDraft = value => value == null || (typeof value === 'object' && !Array.isArray(value));
@@ -42,6 +43,7 @@ function changesIn(draft, settings) {
 
 function ServerSettings({ coreApi }) {
   const { api } = coreApi;
+  const { HelpTip } = getHelp(coreApi);
   // undefined = still loading, null = could not be loaded
   const [loaded, setLoaded] = useState(undefined);
   const [draft, setDraft, resetDraft] = usePageState(coreApi, DRAFT_KEY, null, isDraft);
@@ -94,7 +96,9 @@ function ServerSettings({ coreApi }) {
     <div>
       {intro}
       <div style={rowStyle}>
-        <label style={labelStyle} htmlFor="doppio-idle">Stop an unused Doppio</label>
+        <label style={labelStyle} htmlFor="doppio-idle">
+          <HelpTip module="doppio" tab="doppio" tipKey="idle_stop" anchor="setup-staff">Stop an unused Doppio</HelpTip>
+        </label>
         <select id="doppio-idle" style={controlStyle} value={values.idleStopHours} onChange={event => change('idleStopHours', event.target.value)}>
           {IDLE_CHOICES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>

@@ -7,6 +7,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { formatDateTime } from '../formatDate';
 import { useHoldReload } from '../holdReload';
 import { color } from '../theme';
+import { getHelp } from '../help';
 
 const STARTING_POLL_MS = 3000;
 const RUNNING_POLL_MS = 15000;
@@ -43,6 +44,9 @@ const STATE_TEXT = { starting: 'Doppio is starting...', running: 'Doppio is runn
 
 function DoppioTab({ coreApi }) {
   const { api } = coreApi;
+  const { HelpIcon, HelpTip } = getHelp(coreApi);
+  // A tip from the "doppio" group of tips.md around its field or button.
+  const tip = (tipKey, anchor, children) => <HelpTip module="doppio" tab="doppio" tipKey={tipKey} anchor={anchor}>{children}</HelpTip>;
   // undefined = still loading
   const [info, setInfo] = useState(undefined);
   const [error, setError] = useState('');
@@ -113,25 +117,26 @@ function DoppioTab({ coreApi }) {
       {!active && blocked && <div style={warningStyle} role="alert">{blocked}</div>}
       {active && !canOpen && <div style={warningStyle} role="alert">{info.liveView.reason}</div>}
       <div style={barStyle}>
-        <span role="status">{state ? STATE_TEXT[state] : 'You have not started Doppio yet.'}</span>
-        {startedAt && <span style={noteStyle}>Started {startedAt}</span>}
-        {endedAt && <span style={noteStyle}>Ended {endedAt}</span>}
-        {!active && (
+        <span role="status">{tip('status', 'start-and-stop', <span>{state ? STATE_TEXT[state] : 'You have not started Doppio yet.'}</span>)}</span>
+        {startedAt && tip('started', 'start-and-stop', <span style={noteStyle}>Started {startedAt}</span>)}
+        {endedAt && tip('ended', 'stopping', <span style={noteStyle}>Ended {endedAt}</span>)}
+        {!active && tip('start', 'start-and-stop', (
           <button type="button" style={blocked || busy ? { ...buttonStyle, ...disabledStyle } : buttonStyle} onClick={() => act('start', 'start')} disabled={!!blocked || !!busy}>
             {busy === 'start' ? 'Starting...' : 'Start Doppio'}
           </button>
-        )}
-        {active && (
+        ))}
+        {active && tip('stop', 'start-and-stop', (
           <button type="button" style={stopButtonStyle} onClick={stop} disabled={!!busy}>
             {busy === 'stop' ? 'Stopping...' : 'Stop Doppio'}
           </button>
-        )}
+        ))}
         {shown && (
           <>
-            <button type="button" style={secondButtonStyle} onClick={() => { setError(''); setReload(count => count + 1); }}>Reload Doppio</button>
-            <a href={ticket.url} target="_blank" rel="noopener noreferrer">Open Doppio in a new tab</a>
+            {tip('reload', 'working', <button type="button" style={secondButtonStyle} onClick={() => { setError(''); setReload(count => count + 1); }}>Reload Doppio</button>)}
+            {tip('new_tab', 'new-tab', <a href={ticket.url} target="_blank" rel="noopener noreferrer">Open Doppio in a new tab</a>)}
           </>
         )}
+        <HelpIcon module="doppio" page="doppio" label="Doppio" />
       </div>
       {!active && server && server.message && <div style={state === 'failed' ? errorStyle : noteStyle}>{server.message}</div>}
       {active && (
