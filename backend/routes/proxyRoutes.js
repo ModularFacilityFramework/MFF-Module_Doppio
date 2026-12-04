@@ -91,9 +91,8 @@ module.exports = function buildProxyRouter(coreApi, servers) {
     console.warn('doppio: this mff-core has no registerIdentifiedRoute - the live session view needs core 0.1.233 or later');
   }
 
-  // A ticket must not outlive its user's sign-in. A core without this hook
-  // (before 0.1.235) leaves the ticket's own idle expiry as the only limit,
-  // which also covers the endings core never reports.
+  // A ticket does not outlive its user's sign-in (core >= 0.1.235); its own idle
+  // expiry covers the endings core does not report.
   if (typeof coreApi.onUserSignOut === 'function') {
     coreApi.onUserSignOut(({ userId }) => signIn.endTicketsForUser(userId));
   }

@@ -19,6 +19,8 @@ const errorStyle = { color: color.danger, backgroundColor: color.surfaceAlt, bor
 const warningStyle = { fontSize: '13px', color: color.ink, backgroundColor: color.surfaceAlt, border: `1px solid ${color.statusWarn}`, borderRadius: '4px', padding: '8px 12px', margin: '0 0 8px' };
 const barStyle = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 14px', marginBottom: '8px', fontSize: '13px' };
 const noteStyle = { fontSize: '12px', color: color.inkMuted };
+const linkStyle = { fontSize: '13px', border: `1px solid ${color.line}`, backgroundColor: color.surfaceAlt, borderRadius: '4px', padding: '8px 12px', margin: '0 0 8px' };
+const commandStyle = { display: 'block', fontSize: '12px', padding: '6px 8px', margin: '6px 0', backgroundColor: color.surface, border: `1px solid ${color.line}`, borderRadius: '4px', overflowWrap: 'anywhere', userSelect: 'all' };
 const buttonStyle = { padding: '6px 14px', color: color.surface, border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', backgroundColor: color.brand };
 const stopButtonStyle = { ...buttonStyle, backgroundColor: color.danger };
 const secondButtonStyle = { ...buttonStyle, backgroundColor: color.inkMuted };
@@ -108,6 +110,7 @@ function DoppioTab({ coreApi }) {
 
   const active = isActive(server);
   const blocked = info.startBlockedReason;
+  const link = !active && info.link;
   const startedAt = active ? formatDateTime(server.startedAt) : '';
   const endedAt = !active && server ? formatDateTime(server.endedAt) : '';
 
@@ -115,6 +118,16 @@ function DoppioTab({ coreApi }) {
     <div>
       {error && <div style={errorStyle}>{error}</div>}
       {!active && blocked && <div style={warningStyle} role="alert">{blocked}</div>}
+      {link && (
+        <div style={linkStyle}>
+          <div>
+            Once only: sign in to the server as <strong>{link.username}</strong>, open a terminal, run this command, then press <strong>Check again</strong>.
+          </div>
+          <code style={commandStyle}>{link.command}</code>
+          <div style={noteStyle}>Run only the command shown on your own Doppio page, never one somebody sends you.</div>
+          <button type="button" style={secondButtonStyle} onClick={() => { setError(''); refresh(); }}>Check again</button>
+        </div>
+      )}
       {active && !canOpen && <div style={warningStyle} role="alert">{info.liveView.reason}</div>}
       <div style={barStyle}>
         <span role="status">{tip('status', 'start-and-stop', <span>{state ? STATE_TEXT[state] : 'You have not started Doppio yet.'}</span>)}</span>

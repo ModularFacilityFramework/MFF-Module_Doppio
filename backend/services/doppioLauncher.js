@@ -14,7 +14,7 @@ const LAUNCH = {
   owner: 0
 };
 // The installed copy must speak this version (PROTOCOL in the launcher).
-const PROTOCOL = 1;
+const PROTOCOL = 2;
 const TIMEOUT_MS = 60 * 1000;
 const ACCOUNT_CACHE_MS = 60 * 1000;
 const MAX_OUTPUT = 64 * 1024;
