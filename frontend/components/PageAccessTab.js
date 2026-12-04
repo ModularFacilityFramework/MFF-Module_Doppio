@@ -21,9 +21,9 @@ const isDraft = value => value == null || (typeof value === 'object' && !Array.i
 const draftChipStyle = { display: 'inline-block', padding: '2px 6px', margin: '0 0 0 10px', borderRadius: '3px', fontSize: '11px', color: color.ink, backgroundColor: color.surfaceAlt, border: `1px solid ${color.statusWarn}` };
 
 function PageAccessTab({ coreApi }) {
-  const { api, useAuth, useRoles } = coreApi;
-  const { userData } = useAuth();
-  const { canManageUsers } = useRoles(userData);
+  const { api } = coreApi;
+  // Whether this user may save, as the server decides it; null = not known yet.
+  const [canSave, setCanSave] = useState(null);
   const [pages, setPages] = useState([]);
   const [roles, setRoles] = useState([]);
   const [serverAccess, setServerAccess] = useState({});
@@ -34,8 +34,13 @@ function PageAccessTab({ coreApi }) {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
-  const hasDraft = canManageUsers && !!draft;
+  // An old unsaved edit is never shown to someone who cannot save it.
+  const hasDraft = canSave === true && !!draft;
   const access = hasDraft ? draft : serverAccess;
+
+  useEffect(() => {
+    api.get('/doppio/page-access/can-save').then(() => setCanSave(true)).catch(() => setCanSave(false));
+  }, [api]);
 
   useEffect(() => {
     api.get('/doppio/page-access')
@@ -60,7 +65,7 @@ function PageAccessTab({ coreApi }) {
   const SortHeader = getSortHeader(coreApi);
 
   function toggleRole(pageKey, role) {
-    if (!canManageUsers) return;
+    if (!canSave) return;
     setSaved(false);
     const base = hasDraft ? draft : serverAccess;
     const current = base[pageKey] || [];
@@ -77,7 +82,7 @@ function PageAccessTab({ coreApi }) {
       .finally(() => setSaving(false));
   }
 
-  if (loading) return <div style={loadingStyle}>Loading...</div>;
+  if (loading || canSave === null) return <div style={loadingStyle}>Loading...</div>;
   if (error) return <div style={errorStyle}>{error}</div>;
 
   return (
@@ -85,7 +90,7 @@ function PageAccessTab({ coreApi }) {
       <p style={hintStyle}>
         Who can use and start Doppio is set in Setup → Preferences → Modules → Access.
       </p>
-      {!canManageUsers && <p style={hintStyle}>Read-only - only staff-level users in this module can change page access.</p>}
+      {!canSave && <p style={hintStyle}>Read-only - you cannot change page access.</p>}
       <div style={wrapperStyle}>
         <table style={tableStyle}>
           <thead style={theadStyle}>
@@ -100,7 +105,7 @@ function PageAccessTab({ coreApi }) {
                 <td style={tdStyle}>{page.label}</td>
                 {roles.map(role => (
                   <td key={role} style={tdStyle}>
-                    <input type="checkbox" checked={(access[page.key] || []).includes(role)} disabled={!canManageUsers} onChange={() => toggleRole(page.key, role)} />
+                    <input type="checkbox" checked={(access[page.key] || []).includes(role)} disabled={!canSave} onChange={() => toggleRole(page.key, role)} />
                   </td>
                 ))}
               </tr>
@@ -108,7 +113,7 @@ function PageAccessTab({ coreApi }) {
           </tbody>
         </table>
       </div>
-      {canManageUsers && (
+      {canSave && (
         <div>
           <button style={saveButtonStyle} onClick={handleSave} disabled={saving}>{saving ? 'Saving...' : 'Save'}</button>
           {saved && <span style={savedChipStyle}>Saved</span>}
