@@ -1,7 +1,8 @@
 // Which roles can see which of this module's tabs - staff (canManageUsers,
 // checked frontend-side via coreApi.useRoles) always see every tab
 // regardless of what's configured here; this only ever adds visibility for
-// non-staff roles. Everything this module needs from core comes through
+// non-staff roles. Who may change the ticks is decided here (mayEdit), and the
+// tab asks GET /page-access/can-save rather than guessing from roles. Everything this module needs from core comes through
 // coreApi - see docs/MFF-Core_module-core-api.md for the full contract.
 const express = require('express');
 
@@ -11,6 +12,7 @@ const KNOWN_PAGES = [
 
 module.exports = function buildRouter(coreApi) {
   const router = express.Router();
+  const mayEdit = coreApi.checkRole(['developer', 'administrator']);
 
   router.get('/page-access', coreApi.authenticateToken, async (req, res) => {
     const conn = await coreApi.pool.getConnection();
@@ -31,7 +33,9 @@ module.exports = function buildRouter(coreApi) {
     }
   });
 
-  router.put('/page-access', coreApi.authenticateToken, coreApi.checkRole(['developer', 'administrator']), async (req, res) => {
+  router.get('/page-access/can-save', coreApi.authenticateToken, mayEdit, (req, res) => res.json({ canSave: true }));
+
+  router.put('/page-access', coreApi.authenticateToken, mayEdit, async (req, res) => {
     const { access } = req.body;
     if (!access || typeof access !== 'object') return res.status(400).json({ error: 'access object is required' });
 
