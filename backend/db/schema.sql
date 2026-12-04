@@ -53,6 +53,15 @@ CREATE TABLE IF NOT EXISTS doppio_servers (
   KEY idx_state (state)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- The code that links an MFF user to their account on the server: Doppio starts
+-- there only once that account's owner has put this code in their own file
+-- (launcher/doppio-launch). One per MFF user, made when first needed.
+CREATE TABLE IF NOT EXISTS doppio_account_links (
+  owner_id BIGINT PRIMARY KEY,
+  code CHAR(64) NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- Sessions launched through SLURM by earlier versions. Nothing adds to it now;
 -- it stays as the record behind their Science project items, which
 -- services/templateAdoption.js may still need to register.

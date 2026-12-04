@@ -11,8 +11,13 @@ this one in the module's folder (see launcher/sudoers.example). The only Doppio
 it starts is the one in the folder written in /etc/mff-doppio/folder, also
 owned by root: nothing in a request can name another program.
 
+It starts nothing until the account's owner has linked the account to their own
+MFF user: ~/.mff-doppio/allow, which only they can write, holds the code MFF
+shows that user.
+
 Requests ("user" is the MFF user name, which must be this account's name):
-    start   folder, token, basePath         -> pid, pidStart, dir
+    linked  link                            -> linked
+    start   folder, token, basePath, link   -> pid, pidStart, dir
     status  pid, pidStart, token, basePath  -> alive, ready, port, inode
     jobs    pid, basePath                   -> jobs
     stop    pid, pidStart, basePath         -> stopped
@@ -20,6 +25,7 @@ Each reply is one line of JSON with "protocol" and "ok" ("error" if not ok).
 """
 import grp
 import hashlib
+import hmac
 import http.client
 import json
 import os
@@ -33,10 +39,12 @@ import sys
 import time
 
 # Raised whenever the module needs a newer installed copy.
-PROTOCOL = 1
+PROTOCOL = 2
 PIN_FILE = '/etc/mff-doppio/folder'
 PROGRAM = ('app', 'doppio-web')
 STATE_DIR = '.mff-doppio'
+# In STATE_DIR: one code per line, for each MFF user this account is linked to.
+LINK_FILE = 'allow'
 AUTH_COOKIE = 'doppio_auth'
 # Accounts below this are the system's own.
 MIN_UID = 1000
@@ -216,12 +224,48 @@ def prune(runs, keep):
             shutil.rmtree(folder, ignore_errors=True)
 
 
+def own_only(info, path):
+    """Nobody but this account (and root) can change what "info" describes."""
+    if info.st_uid != os.getuid() or info.st_mode & 0o022:
+        raise Refused('%s must be yours, and changeable by you alone (chmod go-w)' % path)
+
+
+def is_linked(home, request):
+    """Has the account's owner written this MFF user's code into their file?"""
+    code = field(request, 'link')
+    if not TOKEN.fullmatch(code):
+        raise Refused('the request has no usable "link"')
+    folder = os.path.join(home, STATE_DIR)
+    path = os.path.join(folder, LINK_FILE)
+    try:
+        # Whoever can change a folder on the way could put another file there.
+        own_only(os.stat(home), home)
+        info = os.lstat(folder)
+        if not stat.S_ISDIR(info.st_mode):
+            raise Refused('%s is not a folder' % folder)
+        own_only(info, folder)
+        handle = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return False
+    try:
+        info = os.fstat(handle)
+        if not stat.S_ISREG(info.st_mode):
+            raise Refused('%s is not a file' % path)
+        own_only(info, path)
+        lines = os.read(handle, 8192).split(b'\n')
+    finally:
+        os.close(handle)
+    return any(hmac.compare_digest(line.strip(), code.encode()) for line in lines)
+
+
 def start(account, home, request):
     token = field(request, 'token')
     if not TOKEN.fullmatch(token):
         raise Refused('the request has no usable "token"')
     base_path, run = run_folder(home, request)
     program = pinned_program(field(request, 'folder'))
+    if not is_linked(home, request):
+        raise Refused('this server account is not linked to your MFF user')
     runtime = os.path.join(run, 'runtime')
     for folder in (os.path.join(home, STATE_DIR), os.path.dirname(run), run, runtime):
         own_folder(folder)
@@ -384,6 +428,8 @@ def main():
         action = field(request, 'action')
         if action == 'start':
             reply = start(account, home, request)
+        elif action == 'linked':
+            reply = {'linked': is_linked(home, request)}
         elif action in ('status', 'jobs', 'stop'):
             reply = {'status': status, 'jobs': jobs, 'stop': stop}[action](home, request)
         else:

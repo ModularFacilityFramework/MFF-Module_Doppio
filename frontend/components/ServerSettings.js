@@ -22,7 +22,6 @@ const IDLE_CHOICES = [
 
 const loadingStyle = { textAlign: 'center', padding: '8px' };
 const errorStyle = { color: color.danger, backgroundColor: color.surfaceAlt, border: `1px solid ${color.danger}`, borderRadius: '4px', padding: '8px 12px', margin: '8px 0', fontSize: '13px' };
-const hintStyle = { fontSize: '12px', color: color.ink, backgroundColor: color.surfaceAlt, border: `1px solid ${color.statusWarn}`, borderRadius: '4px', padding: '8px 12px', margin: '0 0 8px' };
 const rowStyle = { display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '4px 12px', marginBottom: '8px' };
 const labelStyle = { width: '180px', fontSize: '13px' };
 const controlStyle = { width: '420px', maxWidth: '100%', padding: '5px 8px', fontSize: '13px', color: color.ink, backgroundColor: color.surface, border: `1px solid ${color.line}`, borderRadius: '4px', boxSizing: 'border-box' };
@@ -64,7 +63,7 @@ function ServerSettings({ coreApi }) {
   const intro = (
     <p style={textStyle}>
       Doppio runs on the MFF server as your own account there, the one with the same name as your MFF user name. Everyone who is given the
-      Doppio module (Setup → Preferences → Modules → Access) can start their own.
+      Doppio module (Setup → Preferences → Modules → Access) can start their own, after linking that account once on the Doppio tab.
     </p>
   );
   if (!canEdit) return intro;

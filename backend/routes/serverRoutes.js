@@ -4,6 +4,7 @@
 const express = require('express');
 const { BLOCKED_MESSAGE, appsOriginOf } = require('../services/liveViewGate');
 const { OWN_USER_MESSAGE, actsForUser } = require('../services/ownUser');
+const { LINK_MESSAGE } = require('../services/doppioServers');
 
 const serialize = row => (row ? {
   id: Number(row.id),
@@ -32,10 +33,18 @@ module.exports = function buildServerRouter(coreApi, servers) {
   router.get('/server', coreApi.authenticateToken, async (req, res) => {
     try {
       const available = !!appsOriginOf(coreApi);
+      const server = serialize(await servers.current(req.user.id));
+      const up = !!server && (server.state === 'starting' || server.state === 'running');
+      // Not asked while one is up: nothing is to be started then.
+      const startBlockedReason = up ? null : await startBlock(req.user);
       res.json({
-        server: serialize(await servers.current(req.user.id)),
+        server,
         liveView: { available, reason: available ? null : BLOCKED_MESSAGE },
-        startBlockedReason: await startBlock(req.user)
+        startBlockedReason,
+        // The command is for the user's own eyes: not for anyone acting for them.
+        link: startBlockedReason === LINK_MESSAGE && !actsForUser(req)
+          ? { username: req.user.username, command: await servers.linkCommand(req.user.id) }
+          : null
       });
     } catch (err) {
       fail(res, err, 'Failed to look up your Doppio');
