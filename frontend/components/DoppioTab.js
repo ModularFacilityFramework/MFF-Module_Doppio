@@ -38,11 +38,9 @@ export function isSeparateAddress(url) {
 const NOT_SEPARATE = 'Doppio was not given a web address of its own, so it is not shown.';
 // allow-same-origin means Doppio's own address (it keeps its cookie there);
 // without allow-top-navigation it cannot take the MFF page elsewhere.
-// A tab opened from Doppio (a job's file, a documentation link) must not carry
-// this sandbox over: the browser refuses a sandboxed tab any page that sends a
-// strict opener policy, as core's apps address does. A job's file stays
-// sandboxed by its own reply header (backend/services/doppioSandbox.js).
-const FRAME_SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals';
+// Without allow-popups Doppio opens no new tab or window: it runs inside the
+// MFF page only.
+const FRAME_SANDBOX = 'allow-scripts allow-same-origin allow-forms allow-downloads allow-modals';
 // MFF cannot see into the frame, so it cannot tell whether Doppio holds unsaved work.
 const HOLD_REASON = 'Doppio is open on this page. Reloading loads it again, and anything not saved in Doppio is lost.';
 
@@ -143,12 +141,7 @@ function DoppioTab({ coreApi }) {
             {busy === 'stop' ? 'Stopping...' : 'Stop Doppio'}
           </button>
         ))}
-        {shown && (
-          <>
-            {tip('reload', 'working', <button type="button" style={secondButtonStyle} onClick={() => { setError(''); setReload(count => count + 1); }}>Reload Doppio</button>)}
-            {tip('new_tab', 'new-tab', <a href={ticket.url} target="_blank" rel="noopener noreferrer">Open Doppio in a new tab</a>)}
-          </>
-        )}
+        {shown && tip('reload', 'working', <button type="button" style={secondButtonStyle} onClick={() => { setError(''); setReload(count => count + 1); }}>Reload Doppio</button>)}
         <HelpIcon module="doppio" page="doppio" label="Doppio" />
       </div>
       {!active && server && server.message && <div style={state === 'failed' ? errorStyle : noteStyle}>{server.message}</div>}
