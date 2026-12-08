@@ -1,10 +1,12 @@
 // Doppio setup: who Doppio runs as, and the one setting, when an unused Doppio
-// stops. The server (backend/routes/settingsRoutes.js) checks the value. An unsaved
+// stops. The server (backend/routes/settingsRoutes.js) checks the value and who
+// may change it. An unsaved
 // edit is kept per user (CLAUDE.md, "Page state persistence").
 import React, { useCallback, useEffect, useState } from 'react';
 import { usePageState } from '../pageState';
 import { color } from '../theme';
 import { getHelp } from '../help';
+import manifest from '../../module.manifest.json';
 
 const DRAFT_KEY = 'doppio.settings.draft';
 const isDraft = value => value == null || (typeof value === 'object' && !Array.isArray(value));
@@ -42,6 +44,9 @@ function changesIn(draft, settings) {
 function ServerSettings({ coreApi }) {
   const { api } = coreApi;
   const { HelpTip } = getHelp(coreApi);
+  // May this user change the setting, or only see it? (An older core has no levels.)
+  const access = coreApi.useModuleAccess(manifest.id);
+  const canWrite = typeof access.canWrite === 'function' ? access.canWrite('setup') : true;
   // undefined = still loading, null = could not be loaded
   const [loaded, setLoaded] = useState(undefined);
   const [draft, setDraft, resetDraft] = usePageState(coreApi, DRAFT_KEY, null, isDraft);
@@ -59,7 +64,7 @@ function ServerSettings({ coreApi }) {
   if (loaded === null) return <div style={errorStyle}>{error}</div>;
 
   const { settings } = loaded;
-  const changes = changesIn(draft, settings);
+  const changes = canWrite ? changesIn(draft, settings) : null;
   const values = { ...settings, ...changes };
 
   function change(key, value) {
@@ -93,7 +98,7 @@ function ServerSettings({ coreApi }) {
         <label style={labelStyle} htmlFor="doppio-idle">
           <HelpTip module="doppio" tab="doppio" tipKey="idle_stop" anchor="setup-staff">Stop an unused Doppio</HelpTip>
         </label>
-        <select id="doppio-idle" style={controlStyle} value={values.idleStopHours} onChange={event => change('idleStopHours', event.target.value)}>
+        <select id="doppio-idle" style={controlStyle} value={values.idleStopHours} disabled={!canWrite} onChange={event => change('idleStopHours', event.target.value)}>
           {IDLE_CHOICES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
         <span style={noteStyle}>Not while a job Doppio started on this server is still running.</span>
@@ -103,12 +108,16 @@ function ServerSettings({ coreApi }) {
         Jobs sent to a cluster queue are not affected.
       </p>
       {error && <div style={errorStyle}>{error}</div>}
-      <div>
-        <button type="button" style={buttonStyle} onClick={save} disabled={saving || !changes}>{saving ? 'Saving...' : 'Save'}</button>
-        {changes && <button type="button" style={discardButtonStyle} onClick={discard} disabled={saving}>Discard changes</button>}
-        {saved && !changes && <span style={savedChipStyle}>Saved</span>}
-        {changes && <span style={draftChipStyle}>Unsaved changes</span>}
-      </div>
+      {canWrite ? (
+        <div>
+          <button type="button" style={buttonStyle} onClick={save} disabled={saving || !changes}>{saving ? 'Saving...' : 'Save'}</button>
+          {changes && <button type="button" style={discardButtonStyle} onClick={discard} disabled={saving}>Discard changes</button>}
+          {saved && !changes && <span style={savedChipStyle}>Saved</span>}
+          {changes && <span style={draftChipStyle}>Unsaved changes</span>}
+        </div>
+      ) : (
+        <p style={noteStyle}>You can see this setting but not change it.</p>
+      )}
     </div>
   );
 }

@@ -1,7 +1,7 @@
 {
   "id": "doppio",
   "label": "Doppio",
-  "version": "0.1.79",
+  "version": "0.1.80",
   "tablePrefix": "doppio_",
   "mountPath": "/doppio",
   "backendEntry": "backend/index.js",
@@ -10,10 +10,12 @@
     "science"
   ],
   "actsAsUsers": true,
+  "accessLevels": true,
   "pages": [
     {
       "key": "setup",
-      "label": "Doppio setup"
+      "label": "Doppio setup",
+      "admin": true
     }
   ],
   "identifiedRoutes": [

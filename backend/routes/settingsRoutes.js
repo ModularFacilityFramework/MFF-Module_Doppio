@@ -1,5 +1,6 @@
 // Doppio setup has one setting, when an unused Doppio stops. Who may see and
-// change it is whoever has the "setup" page on core's Access page.
+// change it is whoever has the "setup" page on core's Access page: core's check
+// asks for read on a GET and write on anything else.
 const express = require('express');
 const doppioSettings = require('../services/doppioSettings');
 const { actsForUser } = require('../services/ownUser');
