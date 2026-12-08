@@ -4,7 +4,6 @@
 const express = require('express');
 const manifest = require('../module.manifest.json');
 const createPool = require('./config/database');
-const buildPageAccessRouter = require('./routes/pageAccessRoutes');
 const buildSettingsRouter = require('./routes/settingsRoutes');
 const buildServerRouter = require('./routes/serverRoutes');
 const buildProxyRouter = require('./routes/proxyRoutes');
@@ -22,7 +21,6 @@ module.exports = function register(coreApi) {
   const moduleApi = { ...coreApi, pool: modulePool };
 
   const router = express.Router();
-  router.use(buildPageAccessRouter(moduleApi));
   // MODULE_DOPPIO_PATH in core's .env: where Doppio is installed on this server.
   const servers = createDoppioServers(moduleApi, { folder: cfg.PATH });
   router.use(buildSettingsRouter(moduleApi));

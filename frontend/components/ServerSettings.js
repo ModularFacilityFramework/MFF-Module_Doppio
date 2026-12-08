@@ -1,6 +1,5 @@
 // Doppio setup: who Doppio runs as, and the one setting, when an unused Doppio
-// stops. Only developers see and change it; the server
-// (backend/routes/settingsRoutes.js) decides and checks the value. An unsaved
+// stops. The server (backend/routes/settingsRoutes.js) checks the value. An unsaved
 // edit is kept per user (CLAUDE.md, "Page state persistence").
 import React, { useCallback, useEffect, useState } from 'react';
 import { usePageState } from '../pageState';
@@ -59,14 +58,7 @@ function ServerSettings({ coreApi }) {
   if (loaded === undefined) return <div style={loadingStyle}>Loading...</div>;
   if (loaded === null) return <div style={errorStyle}>{error}</div>;
 
-  const { settings, canEdit } = loaded;
-  const intro = (
-    <p style={textStyle}>
-      Doppio runs on the MFF server as your own account there, the one with the same name as your MFF user name. Everyone who is given the
-      Doppio module (Setup → Preferences → Modules → Access) can start their own, after linking that account once on the Doppio tab.
-    </p>
-  );
-  if (!canEdit) return intro;
+  const { settings } = loaded;
   const changes = changesIn(draft, settings);
   const values = { ...settings, ...changes };
 
@@ -93,7 +85,10 @@ function ServerSettings({ coreApi }) {
 
   return (
     <div>
-      {intro}
+      <p style={textStyle}>
+        Doppio runs on the MFF server as your own account there, the one with the same name as your MFF user name. Everyone who is given the
+        Doppio module on MFF&apos;s Access page can start their own, after linking that account once on the Doppio tab.
+      </p>
       <div style={rowStyle}>
         <label style={labelStyle} htmlFor="doppio-idle">
           <HelpTip module="doppio" tab="doppio" tipKey="idle_stop" anchor="setup-staff">Stop an unused Doppio</HelpTip>

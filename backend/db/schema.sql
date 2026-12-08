@@ -3,16 +3,6 @@
 -- mff-core's own App_backend/install/schema.sql). Every table MUST be
 -- prefixed with module.manifest.json's tablePrefix ("doppio_").
 
--- Backs PageAccessTab.js / pageAccessRoutes.js: which roles can see which of
--- this module's own tabs. A row's presence means that role has access to
--- that page_key - no row for a page means nobody but staff (who bypass this
--- check entirely via checkRole in pageAccessRoutes.js) can see it.
-CREATE TABLE IF NOT EXISTS doppio_page_access (
-  page_key VARCHAR(100) NOT NULL,
-  role VARCHAR(50) NOT NULL,
-  PRIMARY KEY (page_key, role)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
 -- The settings chosen in Doppio setup (when an unused Doppio stops), one row per
 -- setting; a missing row means the default (services/doppioSettings.js).
 CREATE TABLE IF NOT EXISTS doppio_settings (

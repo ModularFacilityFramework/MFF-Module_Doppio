@@ -3,9 +3,8 @@
 // linked it to that MFF user (linkCommand below). The rows are in
 // doppio_servers.
 //
-// Who may start one is core's to decide: whoever may use this module (Setup ->
-// Preferences -> Modules -> Access; developers and administrators only until
-// someone is given it). The Doppio folder is the server's own setting
+// Who may start one is core's to decide: whoever has this module on core's
+// Access page (developers and administrators always). The Doppio folder is the server's own setting
 // (MODULE_DOPPIO_PATH). Everything done as another account goes through the
 // launcher (services/doppioLauncher.js, launcher/doppio-launch).
 //

@@ -2,8 +2,6 @@
 // is not chosen here: the Doppio folder is part of the server's own set-up
 // (MODULE_DOPPIO_PATH), and each user's Doppio runs as that user's account.
 // Each value is checked when saved and again when read back.
-const EDITOR_ROLES = ['developer'];
-
 const IDLE_STOP_HOURS = ['0', '1', '4', '12', '24', '72'];
 
 const FIELDS = {
@@ -49,4 +47,4 @@ async function saveSettings(conn, values, userId) {
   }
 }
 
-module.exports = { EDITOR_ROLES, FIELDS, defaults, loadSettings, checkValues, saveSettings };
+module.exports = { FIELDS, defaults, loadSettings, checkValues, saveSettings };
