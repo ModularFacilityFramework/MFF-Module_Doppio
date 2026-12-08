@@ -105,10 +105,6 @@ function DoppioTab({ coreApi }) {
       .finally(() => setBusy(''));
   }
 
-  function stop() {
-    if (window.confirm('Stop Doppio? Jobs it has already started keep running.')) act('stop', 'stop');
-  }
-
   if (info === undefined) return <div style={loadingStyle}>Loading...</div>;
   if (info === null) return <div style={errorStyle}>{error}</div>;
 
@@ -143,7 +139,7 @@ function DoppioTab({ coreApi }) {
           </button>
         ))}
         {active && tip('stop', 'start-and-stop', (
-          <button type="button" style={stopButtonStyle} onClick={stop} disabled={!!busy}>
+          <button type="button" style={stopButtonStyle} onClick={() => act('stop', 'stop')} disabled={!!busy}>
             {busy === 'stop' ? 'Stopping...' : 'Stop Doppio'}
           </button>
         ))}
