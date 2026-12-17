@@ -1,10 +1,20 @@
 // The caller's own Doppio server: its state, Start and Stop. The browser never
 // learns Doppio's token or port; once the server is running it asks
 // POST /sessions/:id/proxy-ticket (proxyRoutes.js) for an address to load.
+// Administrators and developers can also list everybody's running Doppio and
+// stop any of them; opening another person's stays refused (proxyRoutes.js).
 const express = require('express');
 const { BLOCKED_MESSAGE, appsOriginOf } = require('../services/liveViewGate');
 const { OWN_USER_MESSAGE, actsForUser } = require('../services/ownUser');
 const { LINK_MESSAGE } = require('../services/doppioServers');
+
+const ADMIN_STOP_MESSAGE = 'Stopped by an administrator.';
+
+const fullName = user => [user.first_name, user.last_name].filter(Boolean).join(' ');
+const ownerLabel = (user, ownerId) => {
+  if (!user) return `User ${ownerId}`;
+  return fullName(user) ? `${fullName(user)} (${user.username})` : user.username;
+};
 
 const serialize = row => (row ? {
   id: Number(row.id),
@@ -69,6 +79,39 @@ module.exports = function buildServerRouter(coreApi, servers) {
     if (actsForUser(req)) return res.status(403).json({ error: OWN_USER_MESSAGE });
     try {
       res.json({ server: serialize(await servers.stop(req.user.id, 'Stopped by you.')) });
+    } catch (err) {
+      fail(res, err, 'Failed to stop Doppio');
+    }
+  });
+
+  const everyone = coreApi.checkRole(['administrator', 'developer']);
+
+  router.get('/servers', coreApi.authenticateToken, everyone, async (req, res) => {
+    if (actsForUser(req)) return res.status(403).json({ error: OWN_USER_MESSAGE });
+    try {
+      const rows = await servers.activeServers();
+      const users = new Map((await coreApi.listUsers()).map(user => [Number(user.id), user]));
+      res.json({
+        servers: rows.map(row => ({
+          id: Number(row.id),
+          owner: ownerLabel(users.get(Number(row.owner_id)), Number(row.owner_id)),
+          state: row.state,
+          startedAt: row.started_at
+        }))
+      });
+    } catch (err) {
+      fail(res, err, 'Failed to list the running Doppios');
+    }
+  });
+
+  router.post('/servers/:id/stop', coreApi.authenticateToken, everyone, async (req, res) => {
+    if (req.user.viewAs) return res.status(403).json({ error: 'Doppio cannot be stopped while viewing as another user' });
+    if (actsForUser(req)) return res.status(403).json({ error: OWN_USER_MESSAGE });
+    try {
+      const row = /^\d+$/.test(req.params.id) ? await servers.stopServer(req.params.id, ADMIN_STOP_MESSAGE) : null;
+      if (!row) return res.status(404).json({ error: 'Unknown Doppio server' });
+      // Says so when it had already ended, or its process could not be ended.
+      res.json({ warning: row.last_error === ADMIN_STOP_MESSAGE ? null : row.last_error });
     } catch (err) {
       fail(res, err, 'Failed to stop Doppio');
     }
