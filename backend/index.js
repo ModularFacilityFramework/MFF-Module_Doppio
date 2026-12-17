@@ -8,6 +8,7 @@ const buildSettingsRouter = require('./routes/settingsRoutes');
 const buildServerRouter = require('./routes/serverRoutes');
 const buildProxyRouter = require('./routes/proxyRoutes');
 const startTemplateAdoption = require('./services/templateAdoption');
+const createDailyReport = require('./services/dailyReport');
 const { createDoppioServers } = require('./services/doppioServers');
 
 module.exports = function register(coreApi) {
@@ -28,6 +29,8 @@ module.exports = function register(coreApi) {
   router.use(buildProxyRouter(moduleApi, servers));
   servers.startSweeping();
   startTemplateAdoption(moduleApi);
+  // core 0.1.379 and later; an older core has no daily report.
+  if (coreApi.registerDailyReport) coreApi.registerDailyReport(createDailyReport(moduleApi), { area: 'prediction' });
 
   return {
     router,
