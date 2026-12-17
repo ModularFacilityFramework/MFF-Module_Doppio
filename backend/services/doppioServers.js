@@ -202,28 +202,6 @@ function createDoppioServers(coreApi, options = {}) {
     return row && ACTIVE.includes(row.state) ? end(row, 'stopped', message) : row;
   });
 
-  // Everybody's servers that are up, each brought up to date.
-  async function activeServers() {
-    const rows = await activeRows();
-    const fresh = await Promise.all(rows.map(row => withLock(row.owner_id, async () => refresh(await getRow(row.id)))
-      .catch(err => {
-        console.warn(`doppio: could not check server ${row.id}: ${err.message}`);
-        return row;
-      })));
-    return fresh.filter(row => row && ACTIVE.includes(row.state));
-  }
-
-  // Stops that one server, whoever's it is - never a later one of the same user.
-  // Null when there is no such server.
-  async function stopServer(id, message) {
-    const row = await getRow(id);
-    if (!row) return null;
-    return withLock(row.owner_id, async () => {
-      const fresh = await getRow(id);
-      return fresh && ACTIVE.includes(fresh.state) ? end(fresh, 'stopped', message) : fresh;
-    });
-  }
-
   // May this server still be used: is Doppio still set up, its owner still the
   // account it runs as, able to sign in and given the module? Asked for every
   // proxied request, so the answer is reused for a short while. (core also
@@ -301,7 +279,7 @@ function createDoppioServers(coreApi, options = {}) {
     return timer;
   }
 
-  return { loadSettings, blockReason, linkCommand, getRow, current, start, stop, activeServers, stopServer, sweep, startSweeping, ownerMayUse, forgetOwners, forwardPort, noteUse };
+  return { loadSettings, blockReason, linkCommand, getRow, current, start, stop, sweep, startSweeping, ownerMayUse, forgetOwners, forwardPort, noteUse };
 }
 
 module.exports = { createDoppioServers, AUTH_COOKIE, NOT_SET_UP_MESSAGE, ROOT_MESSAGE, LINK_MESSAGE };
