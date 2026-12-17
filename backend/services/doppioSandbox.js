@@ -48,4 +48,4 @@ const HEAD = /<head(\s[^>]*)?>/i;
 // The page with the script first in it, or null if there is no place for it.
 const guardPage = html => (HEAD.test(html) ? html.replace(HEAD, head => `${head}${PAGE_SCRIPT}`) : null);
 
-module.exports = { FLAGS, POLICY, isPage, needsSandbox, installFrameSandbox, guardPage };
+module.exports = { POLICY, isPage, needsSandbox, guardPage };

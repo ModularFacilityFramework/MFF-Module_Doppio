@@ -23,4 +23,4 @@ function buildTemplateItem(session) {
   return { ...buildItem(session), created_by: Number(session.owner_id), created_at: createdAt };
 }
 
-module.exports = { ITEM_TYPE, TEMPLATE_BATCH, buildTemplateItem };
+module.exports = { TEMPLATE_BATCH, buildTemplateItem };

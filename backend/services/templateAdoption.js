@@ -67,7 +67,7 @@ async function adoptOnce(coreApi) {
 
 // Retries with a doubling delay until nothing is left (new sessions always
 // have a project, so the set only shrinks). Never throws.
-function startTemplateAdoption(coreApi, firstDelayMs = FIRST_DELAY_MS) {
+function startTemplateAdoption(coreApi) {
   if (typeof coreApi.callModuleAsUser !== 'function') {
     console.warn('doppio: this mff-core has no callModuleAsUser - sessions without a project are not adopted');
     return;
@@ -84,8 +84,7 @@ function startTemplateAdoption(coreApi, firstDelayMs = FIRST_DELAY_MS) {
     }, delay);
     if (timer.unref) timer.unref();
   };
-  schedule(firstDelayMs);
+  schedule(FIRST_DELAY_MS);
 }
 
 module.exports = startTemplateAdoption;
-module.exports.adoptOnce = adoptOnce;

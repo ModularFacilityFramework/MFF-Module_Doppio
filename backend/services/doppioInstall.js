@@ -7,7 +7,8 @@ const path = require('path');
 const PROGRAM = ['app', 'doppio-web'];
 
 // Returns { ok: true, program } or { ok: false, error }.
-async function checkInstall(installDir, { uid = process.getuid() } = {}) {
+async function checkInstall(installDir) {
+  const uid = process.getuid();
   const fail = error => ({ ok: false, error });
   if (!path.isAbsolute(installDir)) return fail('MODULE_DOPPIO_PATH must be a full path');
   let program;

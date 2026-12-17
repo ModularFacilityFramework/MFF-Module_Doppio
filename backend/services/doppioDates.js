@@ -202,13 +202,4 @@ function sendRewritten(proxyRes, res, rewrite) {
   });
 }
 
-module.exports = {
-  installDayMonthYear,
-  rewriteHtml,
-  rewriteProjectInfo,
-  rewriteScript,
-  datesInText,
-  rewriteFor,
-  prepareRequest,
-  sendRewritten
-};
+module.exports = { rewriteFor, prepareRequest, sendRewritten };

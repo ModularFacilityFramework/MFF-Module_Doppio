@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 
 // Must match the sudo rule (launcher/sudoers.example). Fixed on purpose: no
-// setting can point sudo at another program. Only tests change these.
+// setting can point sudo at another program.
 const LAUNCH = {
   sudo: '/usr/bin/sudo',
   launcher: '/usr/local/libexec/mff-doppio/doppio-launch',
@@ -107,4 +107,4 @@ function run(username, request) {
   });
 }
 
-module.exports = { LAUNCH, PROTOCOL, ACCOUNT_NAME, unixAccount, installProblem, run };
+module.exports = { unixAccount, installProblem, run };

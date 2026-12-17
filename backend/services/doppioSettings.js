@@ -47,4 +47,4 @@ async function saveSettings(conn, values, userId) {
   }
 }
 
-module.exports = { FIELDS, defaults, loadSettings, checkValues, saveSettings };
+module.exports = { loadSettings, checkValues, saveSettings };

@@ -97,12 +97,6 @@ module.exports = function buildProxyRouter(coreApi, servers) {
     coreApi.onUserSignOut(({ userId }) => signIn.endTicketsForUser(userId));
   }
 
-  // Lets the Doppio tab say before any launch that a session cannot be opened.
-  router.get('/live-view', coreApi.authenticateToken, (req, res) => {
-    const available = !!appsOriginOf(coreApi);
-    res.json({ available, reason: available ? null : BLOCKED_MESSAGE });
-  });
-
   router.post('/sessions/:id/proxy-ticket', coreApi.authenticateToken, async (req, res) => {
     const origin = appsOriginOf(coreApi);
     if (!origin) return res.status(403).json({ error: BLOCKED_MESSAGE });

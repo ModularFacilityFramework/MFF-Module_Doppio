@@ -42,7 +42,6 @@ function isRunningProcess(row) {
 }
 
 function createDoppioServers(coreApi, options = {}) {
-  const startupTimeoutMs = options.startupTimeoutMs || STARTUP_TIMEOUT_MS;
   // MODULE_DOPPIO_PATH; empty means Doppio is not set up on this server.
   const folder = String(options.folder || '').trim();
   const locks = new Map(); // owner id -> the last operation's promise
@@ -148,7 +147,7 @@ function createDoppioServers(coreApi, options = {}) {
         console.warn(`doppio: could not check server ${row.id}: ${err.message}`);
       }
     }
-    if (Date.now() - new Date(row.started_at).getTime() > startupTimeoutMs) {
+    if (Date.now() - new Date(row.started_at).getTime() > STARTUP_TIMEOUT_MS) {
       return end(row, 'failed', `Doppio did not become ready in time. ${LOG_HINT}`);
     }
     return row;
@@ -271,15 +270,14 @@ function createDoppioServers(coreApi, options = {}) {
     }
   }
 
-  function startSweeping(intervalMs = SWEEP_MS) {
+  function startSweeping() {
     const timer = setInterval(() => {
       sweep().catch(err => console.warn(`doppio: could not check the running servers: ${err.message}`));
-    }, intervalMs);
+    }, SWEEP_MS);
     if (timer.unref) timer.unref();
-    return timer;
   }
 
-  return { loadSettings, blockReason, linkCommand, getRow, current, start, stop, sweep, startSweeping, ownerMayUse, forgetOwners, forwardPort, noteUse };
+  return { blockReason, linkCommand, getRow, current, start, stop, startSweeping, ownerMayUse, forgetOwners, forwardPort, noteUse };
 }
 
-module.exports = { createDoppioServers, AUTH_COOKIE, NOT_SET_UP_MESSAGE, ROOT_MESSAGE, LINK_MESSAGE };
+module.exports = { createDoppioServers, AUTH_COOKIE, LINK_MESSAGE };

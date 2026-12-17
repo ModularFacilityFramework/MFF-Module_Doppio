@@ -28,7 +28,7 @@ const disabledStyle = { opacity: 0.5, cursor: 'default' };
 const frameStyle = { width: '100%', height: '80vh', border: `1px solid ${color.line}`, borderRadius: '4px', backgroundColor: color.surface };
 
 // Doppio's scripts must never run on MFF's own web address.
-export function isSeparateAddress(url) {
+function isSeparateAddress(url) {
   try {
     return new URL(url, window.location.origin).origin !== window.location.origin;
   } catch (err) {
