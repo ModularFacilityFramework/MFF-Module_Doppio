@@ -29,20 +29,7 @@ function Dashboard({ coreApi }) {
   return (
     <div>
       {tabs.length > 1 && (
-        <div className="mff-tabs" role="tablist">
-          {tabs.map(tab => (
-            <button
-              key={tab.key}
-              type="button"
-              role="tab"
-              aria-selected={tab.key === active.key}
-              className="mff-tab"
-              onClick={() => setSavedKey(tab.key)}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        <coreApi.ui.Tabs tabs={tabs.map(({ key, label }) => ({ key, label }))} value={active.key} onChange={setSavedKey} label="Doppio" />
       )}
       <active.Component coreApi={coreApi} />
     </div>
