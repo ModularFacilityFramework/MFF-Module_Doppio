@@ -73,7 +73,12 @@ paths = [p for p in settings.get('additional_program_paths', [])]
 paths = [p.replace('/phenix-2.2.1-6174/build/bin', '/phenix-2.2.1-6174/bin') for p in paths]
 wanted = [
     os.path.join(software, 'micromamba/envs', env, 'bin') for env in ('cryolo', 'topaz', 'cryodrgn')
-] + [os.path.join(software, 'phenix/phenix-2.2.1-6174/bin')]
+] + [
+    os.path.join(software, 'phenix/phenix-2.2.1-6174/bin'),
+    # RELION's programs, and the env holding the Python side of its scripts.
+    os.path.join(software, 'relion-5.0/bin'),
+    os.path.join(software, 'micromamba/envs/relion-5.0/bin'),
+]
 for path in wanted:
     if path not in paths:
         paths.append(path)
