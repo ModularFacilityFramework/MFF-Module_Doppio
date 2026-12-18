@@ -38,9 +38,14 @@ import sys
 import time
 
 # Raised whenever the module needs a newer installed copy.
-PROTOCOL = 3
+PROTOCOL = 4
 PIN_FILE = '/etc/mff-doppio/folder'
 PROGRAM = ('app', 'doppio-web')
+# The shared settings, in the pinned Doppio folder. The pipeliner reads only the
+# account's own ~/.config copy, so these reach it as PIPELINER_<NAME> variables,
+# which it puts before any file.
+SETTINGS_FILE = ('etc', 'ccpem-pipeliner-settings.json')
+SETTING_NAME = re.compile(r'[a-z][a-z0-9_]*')
 STATE_DIR = '.mff-doppio'
 AUTH_COOKIE = 'doppio_auth'
 # Accounts below this are the system's own.
@@ -228,6 +233,40 @@ def prune(runs, keep):
             shutil.rmtree(folder, ignore_errors=True)
 
 
+def shared_settings(folder):
+    """The shared pipeliner settings as {PIPELINER_<NAME>: text}, in the form the
+    pipeliner reads back (lists as PATH-style text, booleans as true/false).
+    Nothing is written anywhere. No file, or one that is not usable, gives {}."""
+    path = os.path.join(os.path.realpath(folder), *SETTINGS_FILE)
+    try:
+        owners = {0, os.getuid() if caller_uid() is None else caller_uid()}
+        safe_owner(path, owners)
+        with open(path, encoding='utf-8') as handle:
+            settings = json.load(handle)
+    except (OSError, ValueError, Refused):
+        return {}
+    if not isinstance(settings, dict):
+        return {}
+    found = {}
+    for name, value in settings.items():
+        if not isinstance(name, str) or not SETTING_NAME.fullmatch(name) or value is None:
+            continue
+        if isinstance(value, bool):
+            text = 'true' if value else 'false'
+        elif isinstance(value, int):
+            text = str(value)
+        elif isinstance(value, list):
+            if not value or not all(isinstance(item, str) and item and os.pathsep not in item for item in value):
+                continue
+            text = os.pathsep.join(value)
+        elif isinstance(value, str):
+            text = value
+        else:
+            continue
+        found['PIPELINER_' + name.upper()] = text
+    return found
+
+
 def start(account, home, request):
     token = field(request, 'token')
     if not TOKEN.fullmatch(token):
@@ -254,6 +293,7 @@ def start(account, home, request):
         'MFF_DOPPIO_COOKIE': AUTH_COOKIE,
         'DOPPIO_RUNTIME_DIR': runtime
     }
+    env.update(shared_settings(field(request, 'folder')))
     # The usual one, for the files Doppio and its jobs make.
     os.umask(0o022)
     try:
