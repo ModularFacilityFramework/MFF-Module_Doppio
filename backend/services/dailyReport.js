@@ -5,9 +5,6 @@
 const MAX_ITEMS = 10;
 const LINK = { label: 'Open Doppio', path: '/dashboard?tab=doppio' };
 
-const twoDigits = number => String(number).padStart(2, '0');
-// Dates in text are day month year.
-const dayAndTime = date => `${twoDigits(date.getDate())}/${twoDigits(date.getMonth() + 1)}/${date.getFullYear()} ${twoDigits(date.getHours())}:${twoDigits(date.getMinutes())}`;
 
 module.exports = function createDailyReport(coreApi) {
   // The day is from `from` up to, not including, `to`.
@@ -37,7 +34,7 @@ module.exports = function createDailyReport(coreApi) {
     return {
       light: failed.length ? 'watch' : 'ok',
       sentence: `${who} used Doppio.`,
-      needs: failed.slice(-MAX_ITEMS).map(row => ({ text: `Doppio failed to start (${dayAndTime(new Date(row.ended_at))}).`, link: LINK }))
+      needs: failed.slice(-MAX_ITEMS).map(row => ({ text: `Doppio failed to start (${coreApi.dates.formatDateTime(row.ended_at)}).`, link: LINK }))
     };
   };
 };

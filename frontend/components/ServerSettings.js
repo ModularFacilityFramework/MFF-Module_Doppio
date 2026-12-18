@@ -3,9 +3,6 @@
 // may change it. An unsaved
 // edit is kept per user (CLAUDE.md, "Page state persistence").
 import React, { useCallback, useEffect, useState } from 'react';
-import { usePageState } from '../pageState';
-import { color } from '../theme';
-import { getHelp } from '../help';
 import manifest from '../../module.manifest.json';
 
 const DRAFT_KEY = 'doppio.settings.draft';
@@ -21,17 +18,21 @@ const IDLE_CHOICES = [
   ['72', 'After 72 hours without use']
 ];
 
-const loadingStyle = { textAlign: 'center', padding: '8px' };
-const errorStyle = { color: color.danger, backgroundColor: color.surfaceAlt, border: `1px solid ${color.danger}`, borderRadius: '4px', padding: '8px 12px', margin: '8px 0', fontSize: '13px' };
-const rowStyle = { display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '4px 12px', marginBottom: '8px' };
-const labelStyle = { width: '180px', fontSize: '13px' };
-const controlStyle = { width: '420px', maxWidth: '100%', padding: '5px 8px', fontSize: '13px', color: color.ink, backgroundColor: color.surface, border: `1px solid ${color.line}`, borderRadius: '4px', boxSizing: 'border-box' };
-const noteStyle = { fontSize: '12px', color: color.inkMuted };
-const textStyle = { fontSize: '13px', maxWidth: '760px' };
-const buttonStyle = { padding: '5px 10px', color: color.surface, border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', backgroundColor: color.brand, marginRight: '8px' };
-const discardButtonStyle = { ...buttonStyle, backgroundColor: color.inkMuted };
-const savedChipStyle = { display: 'inline-block', padding: '2px 6px', borderRadius: '3px', fontSize: '11px', color: color.surface, backgroundColor: color.statusOk };
-const draftChipStyle = { display: 'inline-block', padding: '2px 6px', borderRadius: '3px', fontSize: '11px', color: color.ink, backgroundColor: color.surfaceAlt, border: `1px solid ${color.statusWarn}` };
+// Colours are core's (coreApi.theme.color).
+function makeStyles(color) {
+  const loadingStyle = { textAlign: 'center', padding: '8px' };
+  const errorStyle = { color: color.danger, backgroundColor: color.surfaceAlt, border: `1px solid ${color.danger}`, borderRadius: '4px', padding: '8px 12px', margin: '8px 0', fontSize: '13px' };
+  const rowStyle = { display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '4px 12px', marginBottom: '8px' };
+  const labelStyle = { width: '180px', fontSize: '13px' };
+  const controlStyle = { width: '420px', maxWidth: '100%', padding: '5px 8px', fontSize: '13px', color: color.ink, backgroundColor: color.surface, border: `1px solid ${color.line}`, borderRadius: '4px', boxSizing: 'border-box' };
+  const noteStyle = { fontSize: '12px', color: color.inkMuted };
+  const textStyle = { fontSize: '13px', maxWidth: '760px' };
+  const buttonStyle = { padding: '5px 10px', color: color.surface, border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '12px', backgroundColor: color.brand, marginRight: '8px' };
+  const discardButtonStyle = { ...buttonStyle, backgroundColor: color.inkMuted };
+  const savedChipStyle = { display: 'inline-block', padding: '2px 6px', borderRadius: '3px', fontSize: '11px', color: color.surface, backgroundColor: color.statusOk };
+  const draftChipStyle = { display: 'inline-block', padding: '2px 6px', borderRadius: '3px', fontSize: '11px', color: color.ink, backgroundColor: color.surfaceAlt, border: `1px solid ${color.statusWarn}` };
+  return { loadingStyle, errorStyle, rowStyle, labelStyle, controlStyle, noteStyle, textStyle, buttonStyle, discardButtonStyle, savedChipStyle, draftChipStyle };
+}
 
 // The saved draft reduced to fields that exist and differ from the saved
 // settings; null when nothing is left.
@@ -43,13 +44,14 @@ function changesIn(draft, settings) {
 
 function ServerSettings({ coreApi }) {
   const { api } = coreApi;
-  const { HelpTip } = getHelp(coreApi);
+  const { HelpTip } = coreApi.ui;
+  const { loadingStyle, errorStyle, rowStyle, labelStyle, controlStyle, noteStyle, textStyle, buttonStyle, discardButtonStyle, savedChipStyle, draftChipStyle } = makeStyles(coreApi.theme.color);
   // May this user change the setting, or only see it? (An older core has no levels.)
   const access = coreApi.useModuleAccess(manifest.id);
   const canWrite = typeof access.canWrite === 'function' ? access.canWrite('setup') : true;
   // undefined = still loading, null = could not be loaded
   const [loaded, setLoaded] = useState(undefined);
-  const [draft, setDraft, resetDraft] = usePageState(coreApi, DRAFT_KEY, null, isDraft);
+  const [draft, setDraft, resetDraft] = coreApi.usePageState(DRAFT_KEY, null, isDraft);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);

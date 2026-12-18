@@ -4,28 +4,28 @@
 // MFF's own web address; while MFF has no separate address for Doppio, a notice
 // says so and nothing is started.
 import React, { useCallback, useEffect, useState } from 'react';
-import { formatDateTime } from '../formatDate';
-import { useHoldReload } from '../holdReload';
-import { color } from '../theme';
-import { getHelp } from '../help';
 
 const STARTING_POLL_MS = 3000;
 const RUNNING_POLL_MS = 15000;
 const errorText = err => (err.response && err.response.data && err.response.data.error) || err.message;
 const isActive = server => !!server && (server.state === 'starting' || server.state === 'running');
 
-const loadingStyle = { textAlign: 'center', padding: '8px' };
-const errorStyle = { color: color.danger, backgroundColor: color.surfaceAlt, border: `1px solid ${color.danger}`, borderRadius: '4px', padding: '8px 12px', margin: '0 0 8px', fontSize: '13px' };
-const warningStyle = { fontSize: '13px', color: color.ink, backgroundColor: color.surfaceAlt, border: `1px solid ${color.statusWarn}`, borderRadius: '4px', padding: '8px 12px', margin: '0 0 8px' };
-const barStyle = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 14px', marginBottom: '8px', fontSize: '13px' };
-const noteStyle = { fontSize: '12px', color: color.inkMuted };
-const linkStyle = { fontSize: '13px', border: `1px solid ${color.line}`, backgroundColor: color.surfaceAlt, borderRadius: '4px', padding: '8px 12px', margin: '0 0 8px' };
-const commandStyle = { display: 'block', fontSize: '12px', padding: '6px 8px', margin: '6px 0', backgroundColor: color.surface, border: `1px solid ${color.line}`, borderRadius: '4px', overflowWrap: 'anywhere', userSelect: 'all' };
-const buttonStyle = { padding: '6px 14px', color: color.surface, border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', backgroundColor: color.brand };
-const stopButtonStyle = { ...buttonStyle, backgroundColor: color.danger };
-const secondButtonStyle = { ...buttonStyle, backgroundColor: color.inkMuted };
-const disabledStyle = { opacity: 0.5, cursor: 'default' };
-const frameStyle = { width: '100%', height: '80vh', border: `1px solid ${color.line}`, borderRadius: '4px', backgroundColor: color.surface };
+// Colours are core's (coreApi.theme.color).
+function makeStyles(color) {
+  const loadingStyle = { textAlign: 'center', padding: '8px' };
+  const errorStyle = { color: color.danger, backgroundColor: color.surfaceAlt, border: `1px solid ${color.danger}`, borderRadius: '4px', padding: '8px 12px', margin: '0 0 8px', fontSize: '13px' };
+  const warningStyle = { fontSize: '13px', color: color.ink, backgroundColor: color.surfaceAlt, border: `1px solid ${color.statusWarn}`, borderRadius: '4px', padding: '8px 12px', margin: '0 0 8px' };
+  const barStyle = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 14px', marginBottom: '8px', fontSize: '13px' };
+  const noteStyle = { fontSize: '12px', color: color.inkMuted };
+  const linkStyle = { fontSize: '13px', border: `1px solid ${color.line}`, backgroundColor: color.surfaceAlt, borderRadius: '4px', padding: '8px 12px', margin: '0 0 8px' };
+  const commandStyle = { display: 'block', fontSize: '12px', padding: '6px 8px', margin: '6px 0', backgroundColor: color.surface, border: `1px solid ${color.line}`, borderRadius: '4px', overflowWrap: 'anywhere', userSelect: 'all' };
+  const buttonStyle = { padding: '6px 14px', color: color.surface, border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', backgroundColor: color.brand };
+  const stopButtonStyle = { ...buttonStyle, backgroundColor: color.danger };
+  const secondButtonStyle = { ...buttonStyle, backgroundColor: color.inkMuted };
+  const disabledStyle = { opacity: 0.5, cursor: 'default' };
+  const frameStyle = { width: '100%', height: '80vh', border: `1px solid ${color.line}`, borderRadius: '4px', backgroundColor: color.surface };
+  return { loadingStyle, errorStyle, warningStyle, barStyle, noteStyle, linkStyle, commandStyle, buttonStyle, stopButtonStyle, secondButtonStyle, disabledStyle, frameStyle };
+}
 
 // Doppio's scripts must never run on MFF's own web address.
 function isSeparateAddress(url) {
@@ -50,7 +50,8 @@ const STATE_TEXT = { starting: 'Doppio is starting...', running: 'Doppio is runn
 
 function DoppioTab({ coreApi }) {
   const { api } = coreApi;
-  const { HelpIcon, HelpTip } = getHelp(coreApi);
+  const { HelpIcon, HelpTip } = coreApi.ui;
+  const { loadingStyle, errorStyle, warningStyle, barStyle, noteStyle, linkStyle, commandStyle, buttonStyle, stopButtonStyle, secondButtonStyle, disabledStyle, frameStyle } = makeStyles(coreApi.theme.color);
   // A tip from the "doppio" group of tips.md around its field or button.
   const tip = (tipKey, anchor, children) => <HelpTip module="doppio" tab="doppio" tipKey={tipKey} anchor={anchor}>{children}</HelpTip>;
   // undefined = still loading
@@ -94,7 +95,7 @@ function DoppioTab({ coreApi }) {
 
   // True exactly while Doppio's frame is on the page.
   const shown = !!ticket && ticket.id === runningId;
-  useHoldReload(coreApi, shown, HOLD_REASON);
+  coreApi.useHoldReload(shown, HOLD_REASON);
 
   function act(action, label) {
     setBusy(label);
@@ -111,8 +112,8 @@ function DoppioTab({ coreApi }) {
   const active = isActive(server);
   const blocked = info.startBlockedReason;
   const link = !active && info.link;
-  const startedAt = active ? formatDateTime(server.startedAt) : '';
-  const endedAt = !active && server ? formatDateTime(server.endedAt) : '';
+  const startedAt = active ? coreApi.dates.formatDateTime(server.startedAt) : '';
+  const endedAt = !active && server ? coreApi.dates.formatDateTime(server.endedAt) : '';
 
   return (
     <div>
