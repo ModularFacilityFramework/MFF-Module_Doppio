@@ -68,10 +68,6 @@ async function adoptOnce(coreApi) {
 // Retries with a doubling delay until nothing is left (new sessions always
 // have a project, so the set only shrinks). Never throws.
 function startTemplateAdoption(coreApi) {
-  if (typeof coreApi.callModuleAsUser !== 'function') {
-    console.warn('doppio: this mff-core has no callModuleAsUser - sessions without a project are not adopted');
-    return;
-  }
   const schedule = delay => {
     const timer = setTimeout(async () => {
       let left = null;

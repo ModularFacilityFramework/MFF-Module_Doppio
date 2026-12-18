@@ -29,8 +29,7 @@ module.exports = function register(coreApi) {
   router.use(buildProxyRouter(moduleApi, servers));
   servers.startSweeping();
   startTemplateAdoption(moduleApi);
-  // core 0.1.379 and later; an older core has no daily report.
-  if (coreApi.registerDailyReport) coreApi.registerDailyReport(createDailyReport(moduleApi), { area: 'prediction' });
+  coreApi.registerDailyReport(createDailyReport(moduleApi), { area: 'prediction' });
 
   return {
     router,

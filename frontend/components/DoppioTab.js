@@ -10,22 +10,8 @@ const RUNNING_POLL_MS = 15000;
 const errorText = err => (err.response && err.response.data && err.response.data.error) || err.message;
 const isActive = server => !!server && (server.state === 'starting' || server.state === 'running');
 
-// Colours are core's (coreApi.theme.color).
-function makeStyles(color) {
-  const loadingStyle = { textAlign: 'center', padding: '8px' };
-  const errorStyle = { color: color.danger, backgroundColor: color.surfaceAlt, border: `1px solid ${color.danger}`, borderRadius: '4px', padding: '8px 12px', margin: '0 0 8px', fontSize: '13px' };
-  const warningStyle = { fontSize: '13px', color: color.ink, backgroundColor: color.surfaceAlt, border: `1px solid ${color.statusWarn}`, borderRadius: '4px', padding: '8px 12px', margin: '0 0 8px' };
-  const barStyle = { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 14px', marginBottom: '8px', fontSize: '13px' };
-  const noteStyle = { fontSize: '12px', color: color.inkMuted };
-  const linkStyle = { fontSize: '13px', border: `1px solid ${color.line}`, backgroundColor: color.surfaceAlt, borderRadius: '4px', padding: '8px 12px', margin: '0 0 8px' };
-  const commandStyle = { display: 'block', fontSize: '12px', padding: '6px 8px', margin: '6px 0', backgroundColor: color.surface, border: `1px solid ${color.line}`, borderRadius: '4px', overflowWrap: 'anywhere', userSelect: 'all' };
-  const buttonStyle = { padding: '6px 14px', color: color.surface, border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '13px', backgroundColor: color.brand };
-  const stopButtonStyle = { ...buttonStyle, backgroundColor: color.danger };
-  const secondButtonStyle = { ...buttonStyle, backgroundColor: color.inkMuted };
-  const disabledStyle = { opacity: 0.5, cursor: 'default' };
-  const frameStyle = { width: '100%', height: '80vh', border: `1px solid ${color.line}`, borderRadius: '4px', backgroundColor: color.surface };
-  return { loadingStyle, errorStyle, warningStyle, barStyle, noteStyle, linkStyle, commandStyle, buttonStyle, stopButtonStyle, secondButtonStyle, disabledStyle, frameStyle };
-}
+// The frame is the one thing here with no shared class; colours are core's variables.
+const frameStyle = { width: '100%', height: '80vh', border: '1px solid var(--line)', borderRadius: '4px', backgroundColor: 'var(--surface)' };
 
 // Doppio's scripts must never run on MFF's own web address.
 function isSeparateAddress(url) {
@@ -51,7 +37,6 @@ const STATE_TEXT = { starting: 'Doppio is starting...', running: 'Doppio is runn
 function DoppioTab({ coreApi }) {
   const { api } = coreApi;
   const { HelpIcon, HelpTip } = coreApi.ui;
-  const { loadingStyle, errorStyle, warningStyle, barStyle, noteStyle, linkStyle, commandStyle, buttonStyle, stopButtonStyle, secondButtonStyle, disabledStyle, frameStyle } = makeStyles(coreApi.theme.color);
   // A tip from the "doppio" group of tips.md around its field or button.
   const tip = (tipKey, anchor, children) => <HelpTip module="doppio" tab="doppio" tipKey={tipKey} anchor={anchor}>{children}</HelpTip>;
   // undefined = still loading
@@ -106,8 +91,8 @@ function DoppioTab({ coreApi }) {
       .finally(() => setBusy(''));
   }
 
-  if (info === undefined) return <div style={loadingStyle}>Loading...</div>;
-  if (info === null) return <div style={errorStyle}>{error}</div>;
+  if (info === undefined) return <div className="mff-loading">Loading...</div>;
+  if (info === null) return <div className="mff-error">{error}</div>;
 
   const active = isActive(server);
   const blocked = info.startBlockedReason;
@@ -117,39 +102,39 @@ function DoppioTab({ coreApi }) {
 
   return (
     <div>
-      {error && <div style={errorStyle}>{error}</div>}
-      {!active && blocked && <div style={warningStyle} role="alert">{blocked}</div>}
+      {error && <div className="mff-error">{error}</div>}
+      {!active && blocked && <div className="mff-warning" role="alert">{blocked}</div>}
       {link && (
-        <div style={linkStyle}>
+        <div className="mff-note">
           <div>
             Once only: sign in to the server as <strong>{link.username}</strong>, open a terminal, run this command, then press <strong>Check again</strong>.
           </div>
-          <code style={commandStyle}>{link.command}</code>
-          <div style={noteStyle}>Run only the command shown on your own Doppio page, never one somebody sends you.</div>
-          <button type="button" style={secondButtonStyle} onClick={() => { setError(''); refresh(); }}>Check again</button>
+          <code className="mff-pre" style={{ userSelect: 'all' }}>{link.command}</code>
+          <div className="mff-muted">Run only the command shown on your own Doppio page, never one somebody sends you.</div>
+          <button type="button" className="mff-btn" onClick={() => { setError(''); refresh(); }}>Check again</button>
         </div>
       )}
-      {active && !canOpen && <div style={warningStyle} role="alert">{info.liveView.reason}</div>}
-      <div style={barStyle}>
+      {active && !canOpen && <div className="mff-warning" role="alert">{info.liveView.reason}</div>}
+      <div className="mff-toolbar">
         <span role="status">{tip('status', 'start-and-stop', <span>{state ? STATE_TEXT[state] : 'You have not started Doppio yet.'}</span>)}</span>
-        {startedAt && tip('started', 'start-and-stop', <span style={noteStyle}>Started {startedAt}</span>)}
-        {endedAt && tip('ended', 'stopping', <span style={noteStyle}>Ended {endedAt}</span>)}
+        {startedAt && tip('started', 'start-and-stop', <span className="mff-muted">Started {startedAt}</span>)}
+        {endedAt && tip('ended', 'stopping', <span className="mff-muted">Ended {endedAt}</span>)}
         {!active && tip('start', 'start-and-stop', (
-          <button type="button" style={blocked || busy ? { ...buttonStyle, ...disabledStyle } : buttonStyle} onClick={() => act('start', 'start')} disabled={!!blocked || !!busy}>
+          <button type="button" className="mff-btn mff-btn-primary" onClick={() => act('start', 'start')} disabled={!!blocked || !!busy}>
             {busy === 'start' ? 'Starting...' : 'Start Doppio'}
           </button>
         ))}
         {active && tip('stop', 'start-and-stop', (
-          <button type="button" style={stopButtonStyle} onClick={() => act('stop', 'stop')} disabled={!!busy}>
+          <button type="button" className="mff-btn mff-btn-danger" onClick={() => act('stop', 'stop')} disabled={!!busy}>
             {busy === 'stop' ? 'Stopping...' : 'Stop Doppio'}
           </button>
         ))}
-        {shown && tip('reload', 'working', <button type="button" style={secondButtonStyle} onClick={() => { setError(''); setReload(count => count + 1); }}>Reload Doppio</button>)}
+        {shown && tip('reload', 'working', <button type="button" className="mff-btn" onClick={() => { setError(''); setReload(count => count + 1); }}>Reload Doppio</button>)}
         <HelpIcon module="doppio" page="doppio" label="Doppio" />
       </div>
-      {!active && server && server.message && <div style={state === 'failed' ? errorStyle : noteStyle}>{server.message}</div>}
+      {!active && server && server.message && <div className={state === 'failed' ? 'mff-error' : 'mff-muted'}>{server.message}</div>}
       {active && (
-        <p style={noteStyle}>
+        <p className="mff-muted">
           Updating or restarting MFF can end Doppio and the jobs it is running on this server itself. Jobs sent to a cluster queue are not affected.
         </p>
       )}

@@ -83,19 +83,12 @@ module.exports = function buildProxyRouter(coreApi, servers) {
   });
 
   // The proxy paths are signed in by this module's ticket (manifest
-  // "identifiedRoutes"). An older core has no such registration, and its login
-  // gate then refuses these paths.
-  if (typeof coreApi.registerIdentifiedRoute === 'function') {
-    coreApi.registerIdentifiedRoute('/sessions/:id/proxy', { identify: signIn.identify });
-  } else {
-    console.warn('doppio: this mff-core has no registerIdentifiedRoute - the live session view needs core 0.1.233 or later');
-  }
+  // "identifiedRoutes").
+  coreApi.registerIdentifiedRoute('/sessions/:id/proxy', { identify: signIn.identify });
 
-  // A ticket does not outlive its user's sign-in (core >= 0.1.235); its own idle
-  // expiry covers the endings core does not report.
-  if (typeof coreApi.onUserSignOut === 'function') {
-    coreApi.onUserSignOut(({ userId }) => signIn.endTicketsForUser(userId));
-  }
+  // A ticket does not outlive its user's sign-in; its own idle expiry covers the
+  // endings core does not report.
+  coreApi.onUserSignOut(({ userId }) => signIn.endTicketsForUser(userId));
 
   router.post('/sessions/:id/proxy-ticket', coreApi.authenticateToken, async (req, res) => {
     const origin = appsOriginOf(coreApi);

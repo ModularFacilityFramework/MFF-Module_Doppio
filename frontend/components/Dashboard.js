@@ -14,18 +14,7 @@ const TABS = [
 ];
 const isTabKey = value => TABS.some(tab => tab.key === value);
 
-// Colours are core's (coreApi.theme.color).
-function makeStyles(color) {
-  const tabStyle = { padding: '6px 16px', cursor: 'pointer', fontSize: '14px', color: color.ink, backgroundColor: 'transparent', border: 'none' };
-  return {
-    tabBarStyle: { display: 'flex', borderBottom: `1px solid ${color.line}`, marginBottom: '8px', backgroundColor: color.surfaceAlt },
-    tabStyle,
-    activeTabStyle: { ...tabStyle, backgroundColor: color.surface, border: `1px solid ${color.line}`, borderBottom: `2px solid ${color.brand}`, fontWeight: 'bold' }
-  };
-}
-
 function Dashboard({ coreApi }) {
-  const { tabBarStyle, tabStyle, activeTabStyle } = makeStyles(coreApi.theme.color);
   // The chosen tab, kept per user; an unknown saved value falls back to Doppio.
   const [savedKey, setSavedKey] = coreApi.usePageState('doppio.view', TABS[0].key, isTabKey);
   const wanted = TABS.find(tab => tab.key === savedKey) || TABS[0];
@@ -40,14 +29,14 @@ function Dashboard({ coreApi }) {
   return (
     <div>
       {tabs.length > 1 && (
-        <div style={tabBarStyle} role="tablist">
+        <div className="mff-tabs" role="tablist">
           {tabs.map(tab => (
             <button
               key={tab.key}
               type="button"
               role="tab"
               aria-selected={tab.key === active.key}
-              style={tab.key === active.key ? activeTabStyle : tabStyle}
+              className="mff-tab"
               onClick={() => setSavedKey(tab.key)}
             >
               {tab.label}

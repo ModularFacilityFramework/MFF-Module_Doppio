@@ -213,9 +213,8 @@ function createDoppioServers(coreApi, options = {}) {
     const user = folder && (await coreApi.listUsers()).find(u => Number(u.id) === Number(row.owner_id));
     if (user && user.username === row.unix_user && user.status !== 'inactive' && user.account_type !== 'no_login' && !user.registration_pending) {
       const roles = await coreApi.getUserRoles({ id: Number(row.owner_id) });
-      allowed = typeof coreApi.getModulesForUser !== 'function'
-        || (await coreApi.getModulesForUser({ id: Number(user.id), username: user.username, email: user.email, group_id: user.group_id, roles }))
-          .some(module => module.id === manifest.id);
+      allowed = (await coreApi.getModulesForUser({ id: Number(user.id), username: user.username, email: user.email, group_id: user.group_id, roles }))
+        .some(module => module.id === manifest.id);
     }
     ownerCache.set(key, { allowed, until: Date.now() + OWNER_CACHE_MS });
     return allowed;
