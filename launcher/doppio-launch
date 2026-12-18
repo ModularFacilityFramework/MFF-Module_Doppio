@@ -11,21 +11,20 @@ this one in the module's folder (see launcher/sudoers.example). The only Doppio
 it starts is the one in the folder written in /etc/mff-doppio/folder, also
 owned by root: nothing in a request can name another program.
 
-It starts nothing until the account's owner has linked the account to their own
-MFF user: ~/.mff-doppio/allow, which only they can write, holds the code MFF
-shows that user.
+Being signed in to MFF is the proof of who the person is: MFF's backend only
+asks for the account that has the person's own MFF user name. This program
+refuses root, system accounts (below uid 1000), administrator accounts, and any
+Doppio folder but the pinned one.
 
-Requests ("user" is the MFF user name, which must be this account's name):
-    linked  link                            -> linked
-    start   folder, token, basePath, link   -> pid, pidStart, dir
-    status  pid, pidStart, token, basePath  -> alive, ready, port, inode
-    jobs    pid, basePath                   -> jobs
-    stop    pid, pidStart, basePath         -> stopped
+Requests ("user" is the MFF user name, which must be this account's name; "run"
+is the number of the server's row):
+    start   folder, token, run     -> pid, pidStart, dir
+    status  pid, pidStart, token, run -> alive, ready, port, inode
+    jobs    pid, run               -> jobs
+    stop    pid, pidStart, run     -> stopped
 Each reply is one line of JSON with "protocol" and "ok" ("error" if not ok).
 """
 import grp
-import hashlib
-import hmac
 import http.client
 import json
 import os
@@ -39,12 +38,10 @@ import sys
 import time
 
 # Raised whenever the module needs a newer installed copy.
-PROTOCOL = 2
+PROTOCOL = 3
 PIN_FILE = '/etc/mff-doppio/folder'
 PROGRAM = ('app', 'doppio-web')
 STATE_DIR = '.mff-doppio'
-# In STATE_DIR: one code per line, for each MFF user this account is linked to.
-LINK_FILE = 'allow'
 AUTH_COOKIE = 'doppio_auth'
 # Accounts below this are the system's own.
 MIN_UID = 1000
@@ -53,7 +50,6 @@ MIN_UID = 1000
 # found however the server spells it.
 ADMIN_GROUPS = {'root', 'sudo', 'wheel', 'admin', 'adm', 'disk', 'docker', 'lxd', 'libvirt', 'shadow',
                 'domainadmins', 'enterpriseadmins', 'schemaadmins'}
-BASE_PATH = re.compile(r'(/[A-Za-z0-9_-]+)*/doppio/sessions/[0-9]{1,18}/proxy')
 TOKEN = re.compile(r'[0-9a-f]{64}')
 KEPT_RUNS = 5
 STOP_SECONDS = 10
@@ -62,8 +58,8 @@ LOG_READ_BYTES = 256 * 1024
 # The login profile gives Doppio and its jobs the programs the user normally
 # has. Doppio's own variables are set again after it.
 LAUNCH_SCRIPT = ('export DOPPIO_RUNTIME_DIR="$MFF_DOPPIO_RUNTIME_DIR" DOPPIO_TOKEN="$MFF_DOPPIO_TOKEN" '
-                 'DOPPIO_BASE_URL="$MFF_DOPPIO_BASE_URL" DOPPIO_AUTH_COOKIE_NAME="$MFF_DOPPIO_COOKIE"; '
-                 'unset MFF_DOPPIO_RUNTIME_DIR MFF_DOPPIO_TOKEN MFF_DOPPIO_BASE_URL MFF_DOPPIO_COOKIE; exec "$0" "$@"')
+                 'DOPPIO_AUTH_COOKIE_NAME="$MFF_DOPPIO_COOKIE"; '
+                 'unset MFF_DOPPIO_RUNTIME_DIR MFF_DOPPIO_TOKEN MFF_DOPPIO_COOKIE; exec "$0" "$@"')
 
 
 class Refused(Exception):
@@ -175,12 +171,11 @@ def pinned_program(folder):
 
 
 def run_folder(home, request):
-    base_path = field(request, 'basePath')
-    if not BASE_PATH.fullmatch(base_path):
-        raise Refused('the request has no usable "basePath"')
-    # One folder for each server of each MFF installation.
-    name = hashlib.sha256(base_path.encode()).hexdigest()[:24]
-    return base_path, os.path.join(home, STATE_DIR, 'run', name)
+    number = field(request, 'run', int)
+    if number < 1:
+        raise Refused('the request has no usable "run"')
+    # One folder for each server.
+    return os.path.join(home, STATE_DIR, 'run', 'server-%d' % number)
 
 
 def process_stat(pid):
@@ -233,48 +228,12 @@ def prune(runs, keep):
             shutil.rmtree(folder, ignore_errors=True)
 
 
-def own_only(info, path):
-    """Nobody but this account (and root) can change what "info" describes."""
-    if info.st_uid != os.getuid() or info.st_mode & 0o022:
-        raise Refused('%s must be yours, and changeable by you alone (chmod go-w)' % path)
-
-
-def is_linked(home, request):
-    """Has the account's owner written this MFF user's code into their file?"""
-    code = field(request, 'link')
-    if not TOKEN.fullmatch(code):
-        raise Refused('the request has no usable "link"')
-    folder = os.path.join(home, STATE_DIR)
-    path = os.path.join(folder, LINK_FILE)
-    try:
-        # Whoever can change a folder on the way could put another file there.
-        own_only(os.stat(home), home)
-        info = os.lstat(folder)
-        if not stat.S_ISDIR(info.st_mode):
-            raise Refused('%s is not a folder' % folder)
-        own_only(info, folder)
-        handle = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    except FileNotFoundError:
-        return False
-    try:
-        info = os.fstat(handle)
-        if not stat.S_ISREG(info.st_mode):
-            raise Refused('%s is not a file' % path)
-        own_only(info, path)
-        lines = os.read(handle, 8192).split(b'\n')
-    finally:
-        os.close(handle)
-    return any(hmac.compare_digest(line.strip(), code.encode()) for line in lines)
-
-
 def start(account, home, request):
     token = field(request, 'token')
     if not TOKEN.fullmatch(token):
         raise Refused('the request has no usable "token"')
-    base_path, run = run_folder(home, request)
+    run = run_folder(home, request)
     program = pinned_program(field(request, 'folder'))
-    if not is_linked(home, request):
-        raise Refused('this server account is not linked to your MFF user')
     runtime = os.path.join(run, 'runtime')
     for folder in (os.path.join(home, STATE_DIR), os.path.dirname(run), run, runtime):
         own_folder(folder)
@@ -292,7 +251,7 @@ def start(account, home, request):
         'HOME': home, 'USER': account.pw_name, 'LOGNAME': account.pw_name, 'SHELL': '/bin/bash',
         'PATH': '/usr/local/bin:/usr/bin:/bin', 'LANG': 'C.UTF-8',
         'MFF_DOPPIO_RUNTIME_DIR': runtime, 'MFF_DOPPIO_TOKEN': token,
-        'MFF_DOPPIO_BASE_URL': base_path, 'MFF_DOPPIO_COOKIE': AUTH_COOKIE,
+        'MFF_DOPPIO_COOKIE': AUTH_COOKIE,
         'DOPPIO_RUNTIME_DIR': runtime
     }
     # The usual one, for the files Doppio and its jobs make.
@@ -350,10 +309,10 @@ def logged_port(log_file):
     return int(match.group(1)) if match and 'Doppio is now running' in text else None
 
 
-def answers(port, base_path, token):
+def answers(port, token):
     connection = http.client.HTTPConnection('127.0.0.1', port, timeout=3)
     try:
-        connection.request('GET', base_path + '/is-alive', headers={'Cookie': '%s=%s' % (AUTH_COOKIE, token)})
+        connection.request('GET', '/is-alive', headers={'Cookie': '%s=%s' % (AUTH_COOKIE, token)})
         return connection.getresponse().status == 200
     except (OSError, http.client.HTTPException):
         return False
@@ -368,7 +327,7 @@ def leader_is(pid, pid_start):
 
 def status(home, request):
     pid, pid_start, token = field(request, 'pid', int), field(request, 'pidStart'), field(request, 'token')
-    base_path, run = run_folder(home, request)
+    run = run_folder(home, request)
     if not TOKEN.fullmatch(token):
         raise Refused('the request has no usable "token"')
     if not leader_is(pid, pid_start):
@@ -378,21 +337,21 @@ def status(home, request):
         found = listeners(port)
         # Only if this server itself listens there is the token sent to it.
         if len(found) == 1 and found[0][0] == os.getuid() and found[0][1] in sockets_of(group_members(pid)) \
-                and answers(port, base_path, token):
+                and answers(port, token):
             return {'alive': True, 'ready': True, 'port': port, 'inode': found[0][1]}
     return {'alive': True, 'ready': False}
 
 
 def jobs(home, request):
     pid = field(request, 'pid', int)
-    run = run_folder(home, request)[1]
+    run = run_folder(home, request)
     outside = [p for p in marked(os.path.join(run, 'runtime')) if (process_stat(p) or (pid,))[0] != pid]
     return {'jobs': len(outside)}
 
 
 def stop(home, request):
     pid, pid_start = field(request, 'pid', int), field(request, 'pidStart')
-    runtime = os.path.join(run_folder(home, request)[1], 'runtime')
+    runtime = os.path.join(run_folder(home, request), 'runtime')
     if pid <= 1:
         raise Refused('the request has no usable "pid"')
     leader = process_stat(pid)
@@ -437,8 +396,6 @@ def main():
         action = field(request, 'action')
         if action == 'start':
             reply = start(account, home, request)
-        elif action == 'linked':
-            reply = {'linked': is_linked(home, request)}
         elif action in ('status', 'jobs', 'stop'):
             reply = {'status': status, 'jobs': jobs, 'stop': stop}[action](home, request)
         else:

@@ -1,11 +1,8 @@
-// May doppio-web's pages be served through MFF? If not, no session is launched
-// either: nobody could open it. On MFF's own web address their
-// scripts (the interface, and the HTML reports its jobs write) could read the
-// viewer's MFF sign-in, which the app keeps in that address's browser storage.
-// So the live view is off unless core gives proxied applications a web address
-// of their own, coreApi.appsOrigin. A core without that feature leaves it
-// undefined; one that has it but is not set up gives null. The manifest marks
-// the proxy route "origin": "apps", so that such a core serves it there only.
+// May Doppio's pages be served through MFF? If not, nothing is started either:
+// nobody could open it. On MFF's own web address Doppio's scripts (the interface,
+// and the HTML reports its jobs write) could read the viewer's MFF sign-in, which
+// the app keeps in that address's browser storage. So Doppio is off unless core
+// gives proxied applications a web address of their own, coreApi.appsOrigin.
 const BLOCKED_MESSAGE = 'Doppio cannot be started or opened on this server yet. '
   + 'Doppio\'s pages would run on MFF\'s own web address, where their scripts could read your MFF sign-in. '
   + 'A separate web address for Doppio must be set up in MFF first.';
@@ -23,34 +20,4 @@ function appsOriginOf(coreApi) {
   }
 }
 
-// Another web address on the same site (MFF's own included) can make the
-// browser load a page here, with the ticket cookie, and not every GET of
-// doppio-web is harmless. Such a load gets the two start pages only: the
-// redirect and the interface's static page. pathAfterProxy is what follows
-// ".../sessions/:id/proxy".
-const ENTRY_PATHS = ['', '/', '/ui', '/ui/'];
-
-function allowedFromThere(req, pathAfterProxy) {
-  if (req.headers['sec-fetch-site'] !== 'same-site') return true;
-  return req.method === 'GET' && ENTRY_PATHS.includes(pathAfterProxy);
-}
-
-// The proxy sends the path on to doppio-web, which decodes it once. Refused: a
-// path that is not under this session's own proxy address as written, and one
-// that has, plain or encoded, a "." or ".." segment (with or without
-// ";parameters"), a backslash, a NUL or a raw "#". Newer cores refuse most of
-// these themselves; deployments may not have one yet.
-function isForwardablePath(rawUrl, proxyPath) {
-  const rawPath = rawUrl.split('?')[0];
-  if (rawPath !== proxyPath && !rawPath.startsWith(`${proxyPath}/`)) return false;
-  let decoded;
-  try {
-    decoded = decodeURIComponent(rawPath);
-  } catch (err) {
-    return false;
-  }
-  if (rawPath.includes('#') || decoded.includes('\\') || decoded.includes('\0')) return false;
-  return !decoded.split('/').some(segment => ['.', '..'].includes(segment.split(';')[0]));
-}
-
-module.exports = { BLOCKED_MESSAGE, appsOriginOf, allowedFromThere, isForwardablePath };
+module.exports = { BLOCKED_MESSAGE, appsOriginOf };

@@ -1,15 +1,13 @@
-# Installed by an administrator as /etc/sudoers.d/mff-doppio (root:root, 0440),
-# after checking it with: visudo -cf <file>
+# Installed by launcher/install-doppio.sh as /etc/sudoers.d/mff-doppio
+# (root:root, 0440, checked with visudo -cf first).
 #
-# Replace the two placeholders with this installation's own values before
-# installing it:
-#   mff-service-account  the account MFF's backend runs as
-#   mff-doppio-users     the group of the accounts that may use Doppio from MFF
-#                        (a group made for this keeps the rule narrow)
+# Replace mff-service-account with the account MFF's backend runs as.
 #
 # It lets the backend's account run one root-owned program, with no arguments,
-# as a member of that group - never as root. The program starts Doppio only for
-# an account whose owner has linked it to their MFF user.
+# as any account but root. The program itself refuses system accounts (below
+# uid 1000) and administrator accounts, and starts only the one Doppio folder
+# written in /etc/mff-doppio/folder. Being signed in to MFF is the proof of who
+# the person is; the person needs no setup of their own.
 #
 # That program and the file naming the Doppio folder must be installed as:
 #   /usr/local/libexec/mff-doppio/               root:root 0755
@@ -17,4 +15,4 @@
 #   /etc/mff-doppio/                             root:root 0755
 #   /etc/mff-doppio/folder                       root:root 0644  (one line: the Doppio folder)
 
-mff-service-account ALL=(%mff-doppio-users) NOPASSWD: /usr/local/libexec/mff-doppio/doppio-launch ""
+mff-service-account ALL=(ALL,!root) NOPASSWD: /usr/local/libexec/mff-doppio/doppio-launch ""

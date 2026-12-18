@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS doppio_settings (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- One row for each time a user's Doppio server was started
--- (services/doppioServers.js). id is the :id in the proxy path. The token is
+-- (services/doppioServers.js). id is the run number the launcher keeps each server's files under. The token is
 -- cleared when the server ends. No FK to setup_users(id) on purpose - core's
 -- own schema can change; owner_id is validated by the application.
 CREATE TABLE IF NOT EXISTS doppio_servers (
@@ -33,23 +33,12 @@ CREATE TABLE IF NOT EXISTS doppio_servers (
   -- The socket Doppio listens on, as /proc/net/tcp numbers it.
   port_inode VARCHAR(32) NULL,
   token VARCHAR(255) NULL,
-  proxy_ticket VARCHAR(64) NULL,
-  proxy_ticket_expires_at DATETIME(3) NULL,
   last_error TEXT NULL,
   started_at DATETIME(3) NOT NULL,
   last_used_at DATETIME(3) NULL,
   ended_at DATETIME(3) NULL,
   KEY idx_owner_id (owner_id),
   KEY idx_state (state)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
--- The code that links an MFF user to their account on the server: Doppio starts
--- there only once that account's owner has put this code in their own file
--- (launcher/doppio-launch). One per MFF user, made when first needed.
-CREATE TABLE IF NOT EXISTS doppio_account_links (
-  owner_id BIGINT PRIMARY KEY,
-  code CHAR(64) NOT NULL,
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- Sessions launched through SLURM by earlier versions. Nothing adds to it now;

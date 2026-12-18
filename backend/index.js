@@ -6,7 +6,7 @@ const manifest = require('../module.manifest.json');
 const createPool = require('./config/database');
 const buildSettingsRouter = require('./routes/settingsRoutes');
 const buildServerRouter = require('./routes/serverRoutes');
-const buildProxyRouter = require('./routes/proxyRoutes');
+const createEmbeddedDoppio = require('./services/embeddedDoppio');
 const startTemplateAdoption = require('./services/templateAdoption');
 const createDailyReport = require('./services/dailyReport');
 const { createDoppioServers } = require('./services/doppioServers');
@@ -26,7 +26,7 @@ module.exports = function register(coreApi) {
   const servers = createDoppioServers(moduleApi, { folder: cfg.PATH });
   router.use(buildSettingsRouter(moduleApi));
   router.use(buildServerRouter(moduleApi, servers));
-  router.use(buildProxyRouter(moduleApi, servers));
+  createEmbeddedDoppio(moduleApi, router, servers);
   servers.startSweeping();
   startTemplateAdoption(moduleApi);
   coreApi.registerDailyReport(createDailyReport(moduleApi), { area: 'prediction' });

@@ -1,10 +1,9 @@
 // The caller's own Doppio server: its state, Start and Stop. The browser never
-// learns Doppio's token or port; once the server is running it asks
-// POST /sessions/:id/proxy-ticket (proxyRoutes.js) for an address to load.
+// learns Doppio's token or port; once the server is running the page shows it
+// through core's embedded program (services/embeddedDoppio.js).
 const express = require('express');
 const { BLOCKED_MESSAGE, appsOriginOf } = require('../services/liveViewGate');
 const { OWN_USER_MESSAGE, actsForUser } = require('../services/ownUser');
-const { LINK_MESSAGE } = require('../services/doppioServers');
 
 const serialize = row => (row ? {
   id: Number(row.id),
@@ -40,11 +39,7 @@ module.exports = function buildServerRouter(coreApi, servers) {
       res.json({
         server,
         liveView: { available, reason: available ? null : BLOCKED_MESSAGE },
-        startBlockedReason,
-        // The command is for the user's own eyes: not for anyone acting for them.
-        link: startBlockedReason === LINK_MESSAGE && !actsForUser(req)
-          ? { username: req.user.username, command: await servers.linkCommand(req.user.id) }
-          : null
+        startBlockedReason
       });
     } catch (err) {
       fail(res, err, 'Failed to look up your Doppio');

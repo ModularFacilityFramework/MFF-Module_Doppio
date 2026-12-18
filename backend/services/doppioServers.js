@@ -1,10 +1,10 @@
 // One doppio-web server per user, running as that user's own account on this
-// server: the one with the same name as their MFF user name, once its owner has
-// linked it to that MFF user (linkCommand below). The rows are in
+// server: the one with the same name as their MFF user name. The rows are in
 // doppio_servers.
 //
 // Who may start one is core's to decide: whoever has this module on core's
-// Access page (developers and administrators always). The Doppio folder is the server's own setting
+// Access page (developers and administrators always). Being signed in to MFF is
+// the proof of who the person is; no link step. The Doppio folder is the server's own setting
 // (MODULE_DOPPIO_PATH). Everything done as another account goes through the
 // launcher (services/doppioLauncher.js, launcher/doppio-launch).
 //
@@ -28,12 +28,9 @@ const ACTIVE = ['starting', 'running'];
 
 const NOT_SET_UP_MESSAGE = 'Doppio is not set up on this server: MODULE_DOPPIO_PATH is not set.';
 const ROOT_MESSAGE = 'Doppio is not started by an MFF that runs as root.';
-const LINK_MESSAGE = 'Before the first start, link your account on the server to your MFF user.';
 const LOG_HINT = 'Its log is under .mff-doppio in your home folder on the server.';
 
 const httpError = (status, message) => Object.assign(new Error(message), { status });
-
-const basePathFor = (coreApi, id) => `${coreApi.apiBasePath}${manifest.mountPath}/sessions/${id}/proxy`;
 
 // Is the process the row names still the one that was started?
 function isRunningProcess(row) {
@@ -60,17 +57,15 @@ function createDoppioServers(coreApi, options = {}) {
   const loadSettings = () => withConnection(doppioSettings.loadSettings);
   const getRow = async id => (await query('SELECT * FROM doppio_servers WHERE id = ?', [Number(id)]))[0] || null;
   const latestFor = async ownerId => (await query('SELECT * FROM doppio_servers WHERE owner_id = ? ORDER BY id DESC LIMIT 1', [Number(ownerId)]))[0] || null;
-  const activeRows = () => query("SELECT * FROM doppio_servers WHERE state IN ('starting', 'running') ORDER BY id");
-
-  // The user's own link code, made the first time it is asked for.
-  async function linkCode(userId) {
-    await query('INSERT IGNORE INTO doppio_account_links (owner_id, code) VALUES (?, ?)', [Number(userId), crypto.randomBytes(32).toString('hex')]);
-    return (await query('SELECT code FROM doppio_account_links WHERE owner_id = ?', [Number(userId)]))[0].code;
+  // A person's running server, as of the last time it was looked at. The proxy
+  // reads it without asking the database or the launcher, on every request.
+  const running = new Map(); // owner id -> row
+  function remember(row) {
+    if (row && row.state === 'running') running.set(Number(row.owner_id), row);
+    else if (row) running.delete(Number(row.owner_id));
+    return row;
   }
-
-  // What the user runs, signed in to the server as themselves, to link it.
-  const linkCommand = async userId => 'mkdir -p ~/.mff-doppio && chmod 700 ~/.mff-doppio && '
-    + `echo ${await linkCode(userId)} >> ~/.mff-doppio/allow && chmod 600 ~/.mff-doppio/allow`;
+  const activeRows = () => query("SELECT * FROM doppio_servers WHERE state IN ('starting', 'running') ORDER BY id");
 
   // Why no Doppio can be started for this user now, or null.
   async function blockReason(user) {
@@ -82,12 +77,7 @@ function createDoppioServers(coreApi, options = {}) {
     if (!(await doppioLauncher.unixAccount(user.username))) {
       return `Doppio runs as your own account on the server, and there is no account named "${user.username}" on it.`;
     }
-    try {
-      const reply = await doppioLauncher.run(user.username, { action: 'linked', link: await linkCode(user.id) });
-      return reply.linked ? null : LINK_MESSAGE;
-    } catch (err) {
-      return `Doppio cannot be started: ${err.message}.`;
-    }
+    return null;
   }
 
   // One start, stop or check at a time for each user.
@@ -98,17 +88,17 @@ function createDoppioServers(coreApi, options = {}) {
     return next;
   }
 
-  const requestFor = row => ({ pid: Number(row.pid), pidStart: row.pid_start || '', basePath: basePathFor(coreApi, row.id) });
+  const requestFor = row => ({ pid: Number(row.pid), pidStart: row.pid_start || '', run: Number(row.id) });
 
   // The server is over: its token and any ticket for it stop working.
   async function finish(row, state, message) {
     portCache.delete(Number(row.id));
     ownerCache.delete(Number(row.id));
     await query(
-      'UPDATE doppio_servers SET state=?, last_error=?, port=NULL, port_inode=NULL, token=NULL, proxy_ticket=NULL, proxy_ticket_expires_at=NULL, ended_at=? WHERE id=?',
+      'UPDATE doppio_servers SET state=?, last_error=?, port=NULL, port_inode=NULL, token=NULL, ended_at=? WHERE id=?',
       [state, message || null, new Date(), row.id]
     );
-    return getRow(row.id);
+    return remember(await getRow(row.id));
   }
 
   // Ends what is left of a server's process group and closes the row. Jobs Doppio
@@ -127,21 +117,21 @@ function createDoppioServers(coreApi, options = {}) {
 
   // Brings a row up to date with the process it names.
   async function refresh(row) {
-    if (!row || !ACTIVE.includes(row.state)) return row;
+    if (!row || !ACTIVE.includes(row.state)) return remember(row);
     const starting = row.state === 'starting';
     if (row.pid && !isRunningProcess(row)) {
       return starting
         ? end(row, 'failed', `Doppio exited before it was ready. ${LOG_HINT}`)
         : end(row, 'stopped', 'Doppio is no longer running.');
     }
-    if (!starting) return row;
+    if (!starting) return remember(row);
     if (row.pid) {
       try {
         const reply = await doppioLauncher.run(row.unix_user, { action: 'status', ...requestFor(row), token: row.token });
         if (reply.ready) {
           await query("UPDATE doppio_servers SET state='running', port=?, port_inode=?, last_used_at=? WHERE id=? AND state='starting'",
             [reply.port, String(reply.inode), new Date(), row.id]);
-          return getRow(row.id);
+          return remember(await getRow(row.id));
         }
       } catch (err) {
         console.warn(`doppio: could not check server ${row.id}: ${err.message}`);
@@ -156,16 +146,15 @@ function createDoppioServers(coreApi, options = {}) {
   // The user's newest server, up to date; null if they never had one.
   const current = ownerId => withLock(ownerId, async () => refresh(await latestFor(ownerId)));
 
-  async function launch(row, username, link) {
+  async function launch(row, username) {
     const token = crypto.randomBytes(32).toString('hex');
-    const basePath = basePathFor(coreApi, row.id);
-    const reply = await doppioLauncher.run(username, { action: 'start', folder, token, basePath, link });
+    const reply = await doppioLauncher.run(username, { action: 'start', folder, token, run: Number(row.id) });
     try {
       await query('UPDATE doppio_servers SET work_dir=?, token=?, pid=?, pid_start=? WHERE id=?',
         [reply.dir, token, reply.pid, reply.pidStart, row.id]);
     } catch (err) {
       // Nothing would know of it any more.
-      await doppioLauncher.run(username, { action: 'stop', pid: reply.pid, pidStart: reply.pidStart, basePath }).catch(() => {});
+      await doppioLauncher.run(username, { action: 'stop', pid: reply.pid, pidStart: reply.pidStart, run: Number(row.id) }).catch(() => {});
       throw err;
     }
   }
@@ -187,7 +176,7 @@ function createDoppioServers(coreApi, options = {}) {
         [user.id, account.name, account.uid, new Date()]);
       const row = await getRow(inserted.insertId);
       try {
-        await launch(row, account.name, await linkCode(user.id));
+        await launch(row, account.name);
       } catch (err) {
         console.warn(`doppio: could not start Doppio for user ${user.id}: ${err.message}`);
         return finish(row, 'failed', `Doppio could not be started: ${err.message}`);
@@ -220,7 +209,17 @@ function createDoppioServers(coreApi, options = {}) {
     return allowed;
   }
 
-  const forgetOwners = () => ownerCache.clear();
+  // The person's running server and the port to forward to, or null. Looks only
+  // at what is in memory and /proc.
+  function liveFor(ownerId) {
+    const row = running.get(Number(ownerId));
+    const port = row && forwardPort(row);
+    if (!port) {
+      running.delete(Number(ownerId));
+      return null;
+    }
+    return { row, port };
+  }
 
   // The port to forward a running server's requests to, or null. Checked again
   // at most a second later: see doppioProcess.js.
@@ -238,7 +237,9 @@ function createDoppioServers(coreApi, options = {}) {
 
   async function noteUse(row) {
     if (row.last_used_at && Date.now() - new Date(row.last_used_at).getTime() < USE_STEP_MS) return;
-    await query('UPDATE doppio_servers SET last_used_at=? WHERE id=?', [new Date(), row.id]);
+    // The row is the one kept in memory: its time is moved at once, so a page's many requests ask the database once a minute.
+    row.last_used_at = new Date();
+    await query('UPDATE doppio_servers SET last_used_at=? WHERE id=?', [row.last_used_at, row.id]);
   }
 
   // Ends servers that are gone, no longer allowed, or unused for the chosen time
@@ -276,7 +277,7 @@ function createDoppioServers(coreApi, options = {}) {
     if (timer.unref) timer.unref();
   }
 
-  return { blockReason, linkCommand, getRow, current, start, stop, startSweeping, ownerMayUse, forgetOwners, forwardPort, noteUse };
+  return { blockReason, current, start, stop, startSweeping, ownerMayUse, liveFor, noteUse };
 }
 
-module.exports = { createDoppioServers, AUTH_COOKIE, LINK_MESSAGE };
+module.exports = { createDoppioServers, AUTH_COOKIE };
