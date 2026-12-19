@@ -3,6 +3,7 @@
 // port; once the server is running the page shows it through core's embedded
 // program (services/embeddedDoppio.js).
 const express = require('express');
+const { BLOCKED_MESSAGE, appsOriginOf } = require('../services/liveViewGate');
 const { OWN_USER_MESSAGE, actsForUser } = require('../services/ownUser');
 
 const serialize = row => (row ? {
@@ -24,7 +25,11 @@ module.exports = function buildServerRouter(coreApi, servers) {
 
   router.get('/server', coreApi.authenticateToken, async (req, res) => {
     try {
-      res.json({ server: serialize(await servers.current(req.user.id)) });
+      const available = !!appsOriginOf(coreApi);
+      res.json({
+        server: serialize(await servers.current(req.user.id)),
+        liveView: { available, reason: available ? null : BLOCKED_MESSAGE }
+      });
     } catch (err) {
       fail(res, err, 'Failed to look up your Doppio');
     }
@@ -32,6 +37,8 @@ module.exports = function buildServerRouter(coreApi, servers) {
 
   // Starts the caller's Doppio, or returns the one already starting or running.
   router.post('/server/start', coreApi.authenticateToken, async (req, res) => {
+    // First: nothing is started that nobody can open.
+    if (!appsOriginOf(coreApi)) return res.status(403).json({ error: BLOCKED_MESSAGE });
     if (req.user.viewAs) return res.status(403).json({ error: 'Doppio cannot be started while viewing as another user' });
     if (actsForUser(req)) return res.status(403).json({ error: OWN_USER_MESSAGE });
     try {

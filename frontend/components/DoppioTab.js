@@ -13,12 +13,13 @@ const HOLD_REASON = 'Doppio is open on this page. Reloading loads it again, and 
 
 function DoppioTab({ coreApi }) {
   const { api } = coreApi;
-  const { HelpIcon, HelpTip } = coreApi.ui;
+  const { HelpIcon } = coreApi.ui;
   // null = nothing heard yet
   const [server, setServer] = useState(null);
   const [error, setError] = useState('');
-  // Raised to load Doppio again.
-  const [reload, setReload] = useState(0);
+  // false once the server says Doppio's pages cannot be served now
+  const [canOpen, setCanOpen] = useState(true);
+  const [reason, setReason] = useState('');
 
   // On opening: start Doppio, or get the one already up (the server does either).
   useEffect(() => {
@@ -30,7 +31,11 @@ function DoppioTab({ coreApi }) {
   }, [api]);
 
   const refresh = useCallback(() => api.get('/doppio/server')
-    .then(res => setServer(res.data.server))
+    .then(res => {
+      setServer(res.data.server);
+      setCanOpen(res.data.liveView.available);
+      setReason(res.data.liveView.reason || '');
+    })
     .catch(err => setError(errorText(err))), [api]);
 
   const state = server ? server.state : null;
@@ -42,9 +47,10 @@ function DoppioTab({ coreApi }) {
   }, [pollMs, refresh]);
 
   // True exactly while Doppio's frame is on the page.
-  const shown = state === 'running' && !error;
+  const shown = state === 'running' && canOpen && !error;
   coreApi.useHoldReload(shown, HOLD_REASON);
 
+  if (!canOpen) return <div className="mff-error" role="alert">{reason}</div>;
   if (error) return <div className="mff-error" role="alert">{error}</div>;
   if (!server || state === 'starting') return <div className="mff-loading" role="status">Starting Doppio...</div>;
   if (state !== 'running') {
@@ -58,12 +64,9 @@ function DoppioTab({ coreApi }) {
   return (
     <div>
       <div className="mff-toolbar">
-        <HelpTip module="doppio" tab="doppio" tipKey="reload" anchor="working">
-          <button type="button" className="mff-btn" onClick={() => setReload(count => count + 1)}>Reload Doppio</button>
-        </HelpTip>
         <HelpIcon module="doppio" page="doppio" label="Doppio" />
       </div>
-      <coreApi.ui.EmbeddedApp key={reload} ticketPath="/doppio/app-ticket" title="Doppio" />
+      <coreApi.ui.EmbeddedApp ticketPath="/doppio/app-ticket" title="Doppio" />
     </div>
   );
 }
