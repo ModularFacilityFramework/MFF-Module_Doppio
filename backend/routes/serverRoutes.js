@@ -1,8 +1,8 @@
-// The caller's own Doppio server: its state, Start and Stop. The browser never
-// learns Doppio's token or port; once the server is running the page shows it
-// through core's embedded program (services/embeddedDoppio.js).
+// The caller's own Doppio server: its state, and starting it (or getting the one
+// already up) when the page opens. The browser never learns Doppio's token or
+// port; once the server is running the page shows it through core's embedded
+// program (services/embeddedDoppio.js).
 const express = require('express');
-const { BLOCKED_MESSAGE, appsOriginOf } = require('../services/liveViewGate');
 const { OWN_USER_MESSAGE, actsForUser } = require('../services/ownUser');
 
 const serialize = row => (row ? {
@@ -22,50 +22,22 @@ const fail = (res, err, what) => {
 module.exports = function buildServerRouter(coreApi, servers) {
   const router = express.Router();
 
-  // Why the caller cannot start Doppio now, or null.
-  async function startBlock(user) {
-    if (!appsOriginOf(coreApi)) return BLOCKED_MESSAGE;
-    if (user.viewAs) return 'Doppio cannot be started or stopped while viewing as another user';
-    return servers.blockReason(user);
-  }
-
   router.get('/server', coreApi.authenticateToken, async (req, res) => {
     try {
-      const available = !!appsOriginOf(coreApi);
-      const server = serialize(await servers.current(req.user.id));
-      const up = !!server && (server.state === 'starting' || server.state === 'running');
-      // Not asked while one is up: nothing is to be started then.
-      const startBlockedReason = up ? null : await startBlock(req.user);
-      res.json({
-        server,
-        liveView: { available, reason: available ? null : BLOCKED_MESSAGE },
-        startBlockedReason
-      });
+      res.json({ server: serialize(await servers.current(req.user.id)) });
     } catch (err) {
       fail(res, err, 'Failed to look up your Doppio');
     }
   });
 
+  // Starts the caller's Doppio, or returns the one already starting or running.
   router.post('/server/start', coreApi.authenticateToken, async (req, res) => {
-    // First: nothing is started that nobody can open.
-    if (!appsOriginOf(coreApi)) return res.status(403).json({ error: BLOCKED_MESSAGE });
     if (req.user.viewAs) return res.status(403).json({ error: 'Doppio cannot be started while viewing as another user' });
     if (actsForUser(req)) return res.status(403).json({ error: OWN_USER_MESSAGE });
     try {
-      res.status(201).json({ server: serialize(await servers.start(req.user)) });
+      res.json({ server: serialize(await servers.start(req.user)) });
     } catch (err) {
       fail(res, err, 'Failed to start Doppio');
-    }
-  });
-
-  // Always possible for one's own server, even when none could be started now.
-  router.post('/server/stop', coreApi.authenticateToken, async (req, res) => {
-    if (req.user.viewAs) return res.status(403).json({ error: 'Doppio cannot be stopped while viewing as another user' });
-    if (actsForUser(req)) return res.status(403).json({ error: OWN_USER_MESSAGE });
-    try {
-      res.json({ server: serialize(await servers.stop(req.user.id, 'Stopped by you.')) });
-    } catch (err) {
-      fail(res, err, 'Failed to stop Doppio');
     }
   });
 
